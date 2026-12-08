@@ -1,0 +1,459 @@
+import { useEffect, useState } from 'react'
+import { api, type BotDog, type BotMeta, type ImportedBot, type Project } from './api'
+import { IconCheck, IconCopy, IconPlus, IconTrash, IconX } from './icons'
+import { PROJECT_COLORS } from './ProjectDialog'
+import hannibalFull from './assets/bots/hannibal.webp'
+import hannibalHead from './assets/bots/hannibal-head.webp'
+import faceFull from './assets/bots/face.webp'
+import faceHead from './assets/bots/face-head.webp'
+import murdochFull from './assets/bots/murdoch.webp'
+import murdochHead from './assets/bots/murdoch-head.webp'
+import tFull from './assets/bots/t.webp'
+import tHead from './assets/bots/t-head.webp'
+import gladiatorFull from './assets/bots/gladiator.webp'
+import gladiatorHead from './assets/bots/gladiator-head.webp'
+import labcoatFull from './assets/bots/labcoat.webp'
+import labcoatHead from './assets/bots/labcoat-head.webp'
+import presenterFull from './assets/bots/presenter.webp'
+import presenterHead from './assets/bots/presenter-head.webp'
+import pointerFull from './assets/bots/pointer.webp'
+import pointerHead from './assets/bots/pointer-head.webp'
+import phoneFull from './assets/bots/phone.webp'
+import phoneHead from './assets/bots/phone-head.webp'
+import foldedFull from './assets/bots/folded.webp'
+import foldedHead from './assets/bots/folded-head.webp'
+import suitFull from './assets/pound/alpha.webp'
+import suitHead from './assets/pound/alpha-head.webp'
+import hoodieFull from './assets/pound/coder.webp'
+import hoodieHead from './assets/pound/coder-head.webp'
+import judgeFull from './assets/pound/reviewer.webp'
+import judgeHead from './assets/pound/reviewer-head.webp'
+import hivisFull from './assets/pound/tester.webp'
+import hivisHead from './assets/pound/tester-head.webp'
+import sherlockFull from './assets/pound/researcher.webp'
+import sherlockHead from './assets/pound/researcher-head.webp'
+
+/**
+ * Bots: the owner's standing agents, one job each. A bot is a project with a job title, a dog
+ * and limits (server/src/bots.ts). The dog is the job's costume; ids match the server's list.
+ */
+export const BOT_DOGS: Array<{ id: BotDog; label: string; head: string; full: string }> = [
+  { id: 'hannibal', label: 'Hannibal (leather jacket)', head: hannibalHead, full: hannibalFull },
+  { id: 'face', label: 'Face (blue suit)', head: faceHead, full: faceFull },
+  { id: 'murdoch', label: 'Murdoch (green jacket)', head: murdochHead, full: murdochFull },
+  { id: 't', label: 'T (gold chains)', head: tHead, full: tFull },
+  { id: 'gladiator', label: 'Gladiator', head: gladiatorHead, full: gladiatorFull },
+  { id: 'labcoat', label: 'Lab coat', head: labcoatHead, full: labcoatFull },
+  { id: 'presenter', label: 'Presenter', head: presenterHead, full: presenterFull },
+  { id: 'pointer', label: 'Pointing', head: pointerHead, full: pointerFull },
+  { id: 'phone', label: 'On the phone', head: phoneHead, full: phoneFull },
+  { id: 'folded', label: 'Arms folded', head: foldedHead, full: foldedFull },
+  { id: 'suit', label: 'Black suit', head: suitHead, full: suitFull },
+  { id: 'hoodie', label: 'Blue hoodie', head: hoodieHead, full: hoodieFull },
+  { id: 'judge', label: 'Judge', head: judgeHead, full: judgeFull },
+  { id: 'hivis', label: 'Hi-vis jacket', head: hivisHead, full: hivisFull },
+  { id: 'sherlock', label: 'Detective', head: sherlockHead, full: sherlockFull },
+]
+export const dogOf = (id?: BotDog | null) => BOT_DOGS.find((d) => d.id === id) ?? BOT_DOGS[0]
+
+export type Mode = 'bitbull' | 'bots'
+
+/** Top left: BitBull the coder and productivity agent on one side, the owner's bots on the other. */
+export function ModeSwitch({ mode, onChange, bots }: { mode: Mode; onChange: (m: Mode) => void; bots: number }) {
+  return (
+    <div className="mode-switch" role="tablist" aria-label="BitBull or Bots">
+      <button role="tab" aria-selected={mode === 'bitbull'} className={mode === 'bitbull' ? 'on' : ''} onClick={() => onChange('bitbull')} title="BitBull: the coder and productivity agent, with your projects and chats">
+        BitBull
+      </button>
+      <button role="tab" aria-selected={mode === 'bots'} className={mode === 'bots' ? 'on' : ''} onClick={() => onChange('bots')} title="Bots: your standing agents, one job each">
+        Bots{bots > 0 && <span className="mode-count">{bots}</span>}
+      </button>
+    </div>
+  )
+}
+
+/** What holds for every bot, whatever it is told. Shown where bots are made, so it is never a surprise. */
+export function BotGuardrails() {
+  return (
+    <ul className="bot-rails">
+      <li><IconCheck size={13} /> Runs in BitBull’s sandbox. Your Chrome, its extensions and the apps on your PC are not in it and can’t be reached from it.</li>
+      <li><IconCheck size={13} /> Wallets, brokers and banks are blocked on the network. No bot can ask for them and nobody can approve them.</li>
+      <li><IconCheck size={13} /> Browser profiles and trading or wallet apps’ folders can’t be linked or copied in.</li>
+      <li><IconCheck size={13} /> Starts with no integrations, no GitHub token and no shell. You tick each one for each bot.</li>
+      <li><IconCheck size={13} /> Prepares, never sends: anything that goes out, gets deleted or costs money waits for your yes.</li>
+    </ul>
+  )
+}
+
+function DogPicker({ value, onChange }: { value: BotDog; onChange: (d: BotDog) => void }) {
+  return (
+    <div className="dog-pick" role="radiogroup" aria-label="Which dog">
+      {BOT_DOGS.map((d) => (
+        <button type="button" key={d.id} role="radio" aria-checked={value === d.id} className={`dog-pick-one ${value === d.id ? 'on' : ''}`} onClick={() => onChange(d.id)} title={d.label}>
+          <img src={d.head} width={44} height={44} alt={d.label} draggable={false} />
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function BotDialog({
+  project,
+  onClose,
+  onSaved,
+  onDeleted,
+  onProjectSettings,
+}: {
+  /** null = a new bot */
+  project: Project | null
+  onClose: () => void
+  onSaved: (p: Project, isNew: boolean) => void
+  onDeleted: (id: string) => void
+  /** integrations, memory and the rest live in the project's own settings */
+  onProjectSettings?: (p: Project) => void
+}) {
+  const [name, setName] = useState(project?.name ?? '')
+  const [title, setTitle] = useState(project?.bot?.title ?? '')
+  const [dog, setDog] = useState<BotDog | null>(project?.bot?.dog ?? null)
+  const [description, setDescription] = useState(project?.description ?? '')
+  const [instructions, setInstructions] = useState(project?.instructions ?? '')
+  const [web, setWeb] = useState<boolean | null>(project?.bot ? project.bot.web : null)
+  const [shell, setShell] = useState(project?.bot?.shell ?? false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  const shown = dogOf(dog)
+  const save = async () => {
+    if (!name.trim()) return setError('Give the bot a name')
+    setSaving(true)
+    setError(null)
+    try {
+      // dog and web left alone on a new bot = BitBull's casting for that name
+      const meta: Partial<BotMeta> = { title: title.trim(), shell, ...(dog ? { dog } : {}), ...(web !== null ? { web } : {}) }
+      if (project) {
+        await api.updateProject(project.id, { name: name.trim(), description, instructions })
+        const r = await api.setBot(project.id, meta)
+        onSaved(r.project, false)
+      } else {
+        const r = await api.createBot({ name: name.trim(), description, instructions, color: PROJECT_COLORS[Math.floor(Math.random() * PROJECT_COLORS.length)], ...meta })
+        onSaved(r.project, true)
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="modal-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="modal bot-modal" role="dialog" aria-label={project ? 'Bot settings' : 'New bot'}>
+        <header className="modal-head">
+          <h2>{project ? 'Bot settings' : 'New bot'}</h2>
+          <button className="icon-btn" onClick={onClose} aria-label="Close">
+            <IconX />
+          </button>
+        </header>
+        <form
+          className="modal-body form"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void save()
+          }}
+        >
+          <div className="bot-top">
+            <img className="bot-full" src={shown.full} alt={shown.label} draggable={false} />
+            <div className="bot-top-fields">
+              <label>
+                <span>Name</span>
+                <input autoFocus value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="Email Ops" />
+              </label>
+              <label>
+                <span>Job title</span>
+                <input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder="What it is for, in a few words" />
+              </label>
+              <div className="field">
+                <span>Dog{!dog && !project ? ' (BitBull picks one to suit the name unless you choose)' : ''}</span>
+                <DogPicker value={shown.id} onChange={setDog} />
+              </div>
+            </div>
+          </div>
+          <label>
+            <span>Description</span>
+            <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What this bot looks after" />
+          </label>
+          <label>
+            <span>Instructions</span>
+            <textarea rows={6} value={instructions} onChange={(e) => setInstructions(e.target.value)} placeholder="Its job, how you like it done, what to report and when. BitBull’s rules for bots apply on top of whatever is written here." />
+          </label>
+          <div className="field">
+            <span>What it may use</span>
+            <label className="int-row">
+              <input type="checkbox" checked={web ?? false} onChange={(e) => setWeb(e.target.checked)} />
+              <div>
+                <b>The web</b>
+                <small>Read pages and search, through BitBull’s allowlist. A site that isn’t on it still needs your approval; wallets, brokers and banks never get it.{web === null ? ' Left alone, BitBull decides from the bot’s name: on for research jobs, off for the rest.' : ''}</small>
+              </div>
+            </label>
+            <label className="int-row">
+              <input type="checkbox" checked={shell} onChange={(e) => setShell(e.target.checked)} />
+              <div>
+                <b>A shell in the sandbox</b>
+                <small>Run commands and scripts inside the sandbox. Most bots don’t need it; leave it off for any bot that reads mail or other people’s messages.</small>
+              </div>
+            </label>
+          </div>
+          <div className="field">
+            <span>Always, for every bot</span>
+            <BotGuardrails />
+          </div>
+          {project && onProjectSettings && (
+            <button type="button" className="link small bot-more" onClick={() => onProjectSettings(project)}>
+              Integrations, memory and colour for this bot…
+            </button>
+          )}
+          {error && <p className="error">{error}</p>}
+          <div className="form-actions">
+            {project && (
+              <button
+                type="button"
+                className="btn danger"
+                onClick={async () => {
+                  if (!confirm(`Delete the bot “${project.name}”? Its chats move to Chats and its files stay on disk. Its schedules stop.`)) return
+                  await api.deleteProject(project.id)
+                  onDeleted(project.id)
+                }}
+              >
+                <IconTrash size={14} /> Delete bot
+              </button>
+            )}
+            <span className="grow" />
+            <button type="button" className="btn" onClick={onClose}>Cancel</button>
+            <button type="submit" className="btn primary" disabled={saving}>{saving ? 'Saving…' : project ? 'Save' : 'Create bot'}</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}
+
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+function whenText(w: ImportedBot['routines'][number]['when']) {
+  if (w.kind === 'interval') return w.everyMinutes % 60 === 0 ? `every ${w.everyMinutes / 60} h` : `every ${w.everyMinutes} min`
+  if (w.kind === 'daily') return `${w.time} ${w.days.length === 7 ? 'every day' : w.days.map((d) => DAYS[d]).join(' ')}`
+  return `when: ${w.text}`
+}
+
+/** Import from Grok Bot: copy a prompt into each bot there, paste what it answers here, read the preview, create. */
+export function BotImportDialog({ onClose, onImported }: { onClose: () => void; onImported: (projects: Project[]) => void }) {
+  const [prompt, setPrompt] = useState('')
+  const [copied, setCopied] = useState(false)
+  const [text, setText] = useState('')
+  const [preview, setPreview] = useState<{ bots: ImportedBot[]; problems: string[] } | null>(null)
+  const [keep, setKeep] = useState<Set<string>>(new Set())
+  const [dogs, setDogs] = useState<Record<string, BotDog>>({})
+  const [picking, setPicking] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+
+  useEffect(() => {
+    void api.botImportPrompt().then((r) => setPrompt(r.prompt)).catch(() => {})
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  const read = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      const r = await api.botImportPreview(text, tz)
+      setPreview(r)
+      setKeep(new Set(r.bots.map((b) => b.name)))
+      setDogs(Object.fromEntries(r.bots.map((b) => [b.name, b.dog])))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not read that')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const create = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      const r = await api.botImport(text, tz, [...keep], dogs)
+      onImported(r.projects)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not import')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="modal-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="modal bot-modal" role="dialog" aria-label="Import from Grok Bot">
+        <header className="modal-head">
+          <h2>Import from Grok Bot</h2>
+          <button className="icon-btn" onClick={onClose} aria-label="Close">
+            <IconX />
+          </button>
+        </header>
+        <div className="modal-body form">
+          {!preview ? (
+            <>
+              <p className="pound-lede">
+                Grok Bot has no export, so each bot writes itself out. Nothing is connected and nothing runs until you have read it here.
+              </p>
+              <div className="field">
+                <span>1. Paste this into each of your bots</span>
+                <div className="bot-prompt">
+                  <pre>{prompt || 'Loading…'}</pre>
+                  <button
+                    type="button"
+                    className="btn sm"
+                    disabled={!prompt}
+                    onClick={() => void navigator.clipboard.writeText(prompt).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1800)))}
+                  >
+                    <IconCopy size={13} /> {copied ? 'Copied' : 'Copy'}
+                  </button>
+                </div>
+              </div>
+              <label>
+                <span>2. Paste what they answer (one after another is fine)</span>
+                <textarea rows={9} value={text} onChange={(e) => setText(e.target.value)} placeholder={'```bitbull-bot\n{ "name": "Email Ops", … }\n```'} spellCheck={false} />
+              </label>
+              <p className="muted small">Don’t paste passwords or keys. Anything that looks like one is cut out, and mail and other accounts are connected separately, never from here.</p>
+            </>
+          ) : (
+            <>
+              {preview.problems.map((p) => (
+                <p key={p} className="error">{p}</p>
+              ))}
+              {preview.bots.length > 0 && (
+                <p className="pound-lede">
+                  Read what came across. Each bot arrives with no shell and no integrations, and its routines as schedules that are <b>switched off</b>: turn on the ones you want in Schedules.
+                </p>
+              )}
+              <div className="bot-preview">
+                {preview.bots.map((b) => {
+                  const d = dogOf(dogs[b.name])
+                  const on = keep.has(b.name)
+                  return (
+                    <div key={b.name} className={`bot-card ${on ? '' : 'out'}`}>
+                      <div className="bot-card-head">
+                        <input
+                          type="checkbox"
+                          checked={on}
+                          aria-label={`Import ${b.name}`}
+                          onChange={() => setKeep((k) => (k.has(b.name) ? new Set([...k].filter((x) => x !== b.name)) : new Set([...k, b.name])))}
+                        />
+                        <button type="button" className="bot-card-dog" title="Change the dog" onClick={() => setPicking(picking === b.name ? null : b.name)}>
+                          <img src={d.head} width={46} height={46} alt={d.label} draggable={false} />
+                        </button>
+                        <div className="bot-card-who">
+                          <b>{b.name}</b>
+                          <small>{b.title || 'No job title'} · {b.web ? 'web on' : 'no web'} · no shell{b.exists ? ' · a bot or project of this name exists, so this one gets a number' : ''}</small>
+                        </div>
+                      </div>
+                      {picking === b.name && <DogPicker value={d.id} onChange={(id) => (setDogs((m) => ({ ...m, [b.name]: id })), setPicking(null))} />}
+                      {b.description && <p className="bot-card-text">{b.description}</p>}
+                      <details>
+                        <summary>Instructions ({b.instructions.length.toLocaleString()} characters){b.rules.length ? `, ${b.rules.length} rules` : ''}{b.skills.length ? `, ${b.skills.length} skills` : ''}</summary>
+                        <pre className="bot-card-pre">{b.instructions || '(none)'}{b.rules.length ? `\n\nRules:\n${b.rules.map((r) => `- ${r}`).join('\n')}` : ''}{b.skills.length ? `\n\nSkills: ${b.skills.map((s) => s.name).join(', ')}` : ''}</pre>
+                      </details>
+                      {b.routines.length > 0 && (
+                        <ul className="bot-card-list">
+                          {b.routines.map((r, i) => (
+                            <li key={i}>
+                              <span className="pill">off</span> <b>{r.name}</b> <span className="muted">{whenText(r.when)}</span>
+                              {r.note && <small className="pound-warn">{r.note}</small>}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {b.connectors.length > 0 && <p className="muted small">Was connected to {b.connectors.join(', ')}. None of these are connected here.</p>}
+                      {b.notes.map((n) => (
+                        <p key={n} className="pound-warn small">{n}</p>
+                      ))}
+                    </div>
+                  )
+                })}
+              </div>
+            </>
+          )}
+          {error && <p className="error">{error}</p>}
+          <div className="form-actions">
+            {preview && (
+              <button type="button" className="btn" onClick={() => setPreview(null)}>Back</button>
+            )}
+            <span className="grow" />
+            <button type="button" className="btn" onClick={onClose}>Cancel</button>
+            {!preview ? (
+              <button type="button" className="btn primary" disabled={busy || !text.trim()} onClick={() => void read()}>{busy ? 'Reading…' : 'Read it'}</button>
+            ) : (
+              <button type="button" className="btn primary" disabled={busy || !keep.size} onClick={() => void create()}>{busy ? 'Importing…' : `Import ${keep.size} bot${keep.size === 1 ? '' : 's'}`}</button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** The main area in Bots mode when no bot is open: the roster, and how to get one. */
+export function BotsHome({ bots, onOpen, onNew, onImport, onEdit }: { bots: Project[]; onOpen: (p: Project) => void; onNew: () => void; onImport: () => void; onEdit: (p: Project) => void }) {
+  return (
+    <div className="bots-home">
+      <div className="bots-home-head">
+        <div>
+          <h1>Bots</h1>
+          <p className="muted">Standing agents with one job each. They work while BitBull is running on this PC.</p>
+        </div>
+        <span className="grow" />
+        <button className="btn" onClick={onImport}>Import from Grok Bot</button>
+        <button className="btn primary" onClick={onNew}><IconPlus size={15} /> New bot</button>
+      </div>
+      {bots.length ? (
+        <div className="bots-grid">
+          {bots.map((p) => {
+            const d = dogOf(p.bot?.dog)
+            return (
+              <div key={p.id} className="bots-tile" role="button" tabIndex={0} onClick={() => onOpen(p)} onKeyDown={(e) => e.key === 'Enter' && onOpen(p)}>
+                <img src={d.full} alt="" draggable={false} />
+                <div className="bots-tile-text">
+                  <b>{p.name}</b>
+                  <small>{p.bot?.title && p.bot.title !== p.name ? p.bot.title : p.description || 'No job title yet'}</small>
+                  <span className="bots-tile-tags">
+                    <span className={`pill ${p.bot?.web ? '' : 'muted-pill'}`}>{p.bot?.web ? 'web' : 'no web'}</span>
+                    <span className={`pill ${p.bot?.shell ? 'bad' : 'muted-pill'}`}>{p.bot?.shell ? 'shell' : 'no shell'}</span>
+                    <button className="link small bots-tile-edit" onClick={(e) => (e.stopPropagation(), onEdit(p))}>Settings</button>
+                  </span>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      ) : (
+        <div className="bots-empty">
+          <img src={dogOf('hannibal').full} alt="" draggable={false} />
+          <div>
+            <b>No bots yet</b>
+            <p className="muted">Bring your bots across from Grok Bot, or make one from scratch.</p>
+          </div>
+        </div>
+      )}
+      <div className="bots-rails">
+        <h3>What holds for every bot</h3>
+        <BotGuardrails />
+      </div>
+    </div>
+  )
+}

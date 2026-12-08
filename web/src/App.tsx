@@ -8,6 +8,7 @@ import { SwarmTheatre } from './SwarmTheatre'
 import { onThisPc, vaultKeyFromThisPc } from './linkHelper'
 import { IconChevronRight, IconBranch, IconFolder, IconFolderMove, IconMenu, IconMoon, IconMore, IconPencil, IconPlus, IconSearch, IconSettings, IconSun, IconTrash, IconX, IconChip, IconArchive, IconUnarchive, IconCheck, IconHelp, IconClock, IconBars } from './icons'
 import { ProjectDialog } from './ProjectDialog'
+import { BotDialog, BotImportDialog, BotsHome, dogOf, ModeSwitch, type Mode } from './Bots'
 import { PoundDialog, POUND_ROLES } from './Pound'
 import { FilesDialog } from './FilesDialog'
 import { HelpDialog, showHelpPage } from './HelpDialog'
@@ -225,25 +226,53 @@ function useSidebarWidth() {
 function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthorized: () => void; onLogout: () => void }) {
   const [theme, setTheme] = useTheme()
   const side = useSidebarWidth()
-  // The vault (keys saved in Settings) unlocks on its own when the page runs on the PC that
-  // holds the key; anywhere else it stays locked and .env applies.
+  // The vault (keys saved in Settings) is locked whenever BitBull restarts. On the PC that holds
+  // its key the page asks for it once when it loads (Windows asks you to say OK); if that is
+  // declined, missed, or this is another device, the keys stay locked and whatever needs them
+  // (the Telegram bot, for one) is off. That used to be silent: now a bar says so and offers Unlock.
+  const [vault, setVault] = useState<{ locked: boolean; waiting: string[]; busy: boolean; note: string }>({ locked: false, waiting: [], busy: false, note: '' })
+  const checkVault = useCallback(async () => {
+    try {
+      const v = await api.vault()
+      setVault((cur) => ({ ...cur, locked: v.exists && !v.unlocked, waiting: v.waiting ?? [] }))
+      return v
+    } catch {
+      return null
+    }
+  }, [])
+  const unlockVault = useCallback(
+    async (asked: boolean) => {
+      setVault((cur) => ({ ...cur, busy: true, note: '' }))
+      try {
+        const key = await vaultKeyFromThisPc()
+        if (!key) {
+          setVault((cur) => ({ ...cur, busy: false, note: asked ? 'No key came back from this PC. Press OK in the Windows box that asks to unlock the vault; if no box appeared, the BitBull app (or start.ps1) isn’t running here.' : '' }))
+          return
+        }
+        await api.vaultUnlock(key)
+        window.dispatchEvent(new CustomEvent('bitbull:settings-changed'))
+      } catch (e) {
+        setVault((cur) => ({ ...cur, note: e instanceof Error ? e.message : String(e) }))
+      }
+      setVault((cur) => ({ ...cur, busy: false }))
+      await checkVault()
+    },
+    [checkVault],
+  )
   useEffect(() => {
     let stop = false
     void (async () => {
-      try {
-        const v = await api.vault()
-        if (v.unlocked || !onThisPc()) return
-        const key = await vaultKeyFromThisPc()
-        if (!key || stop) return
-        await api.vaultUnlock(key)
-      } catch {
-        /* locked stays locked; Settings shows why */
-      }
+      const v = await checkVault()
+      if (stop || !v || v.unlocked || !v.exists || !onThisPc()) return
+      await unlockVault(false)
     })()
+    // unlocked from Settings or another window, or locked again by a restart: keep the bar honest
+    const t = setInterval(() => void checkVault(), 30_000)
     return () => {
       stop = true
+      clearInterval(t)
     }
-  }, [])
+  }, [checkVault, unlockVault])
   const [sessions, setSessions] = useState<Session[]>([])
   const [projects, setProjects] = useState<Project[]>([])
   const [models, setModels] = useState<Model[]>([])
@@ -282,6 +311,16 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
   const [schedulesOpen, setSchedulesOpen] = useState(false)
   const [usageOpen, setUsageOpen] = useState(false)
   const [projectDialog, setProjectDialog] = useState<Project | 'new' | 'new-pound' | null>(null)
+  // BitBull (projects and chats) or Bots (the standing agents): the switch at the top left
+  const [mode, setModeState] = useState<Mode>(() => {
+    try {
+      return localStorage.getItem('bitbull.mode') === 'bots' ? 'bots' : 'bitbull'
+    } catch {
+      return 'bitbull'
+    }
+  })
+  const [botDialog, setBotDialog] = useState<Project | 'new' | null>(null)
+  const [botImport, setBotImport] = useState(false)
   // the BitBull Pound of a project (Pound.tsx); 'mixed' = just created as a BitBull Pound project
   const [poundFor, setPoundFor] = useState<{ project: Project; startWith?: 'mixed' } | null>(null)
   // Files dialog: a project, or 'general' for the workspace of unfiled chats
@@ -389,6 +428,12 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
   const active = sessions.find((s) => s.id === activeId) ?? null
   const currentProjectId = active ? active.project_id : draftProjectId
   const currentProject = projects.find((p) => p.id === currentProjectId) ?? null
+  // keep the switch in step with what is open: a bot's chat reached from a link or a schedule shows on the Bots side
+  const currentIsBot = currentProject ? !!currentProject.bot : null
+  useEffect(() => {
+    if (active && currentIsBot !== null) setModeState(currentIsBot ? 'bots' : 'bitbull')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeId, currentIsBot])
 
   // A QA Hound run belongs to its chat, not to this page: opening the chat (after a reload, a
   // restart, or from another window) brings back a run that is still going, or one that failed in
@@ -558,6 +603,20 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
   }, [sessions, projects, filter, hits])
 
   const liveProjects = projects.filter((p) => !p.archived_at)
+  const botProjects = liveProjects.filter((p) => p.bot)
+  const plainProjects = liveProjects.filter((p) => !p.bot)
+  const setMode = (m: Mode) => {
+    setModeState(m)
+    try {
+      localStorage.setItem('bitbull.mode', m)
+    } catch {
+      /* private window: the choice just isn't remembered */
+    }
+    // leave whatever belongs to the other side: a bot's chat when going to BitBull, a project's when going to Bots
+    if (m !== mode && (m === 'bots') !== !!currentProject?.bot) newChat(null)
+  }
+  /** Settings for a project: a bot's are its own dialog. */
+  const openSettings = (p: Project) => (p.bot ? setBotDialog(p) : setProjectDialog(p))
   const archivedProjects = projects.filter((p) => p.archived_at)
   // archived chats that aren't inside an archived project (those travel with their project)
   const archivedChats = sessions.filter((s) => s.archived_at && !archivedProjects.some((p) => p.id === s.project_id))
@@ -587,7 +646,7 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
                   }}
                 >
                   <IconChevronRight size={13} className={`chev ${open ? 'open' : ''}`} />
-                  <span className={`pdot pc-${p.color}`} />
+                  {p.bot ? <img className="bot-row-dog" src={dogOf(p.bot.dog).head} width={22} height={22} alt="" draggable={false} /> : <span className={`pdot pc-${p.color}`} />}
                   <span className="title">{p.name}</span>
                   {p.dittoSync && (
                     <span className="ditto-sync" title={`Ditto sync enabled${p.dittoSyncedAt ? ` · last sync ${new Date(p.dittoSyncedAt).toLocaleString()}` : ''}`}>
@@ -639,10 +698,10 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
                     </button>
                     <button
                       className="icon-btn sm"
-                      title="Project settings"
+                      title={p.bot ? 'Bot settings' : 'Project settings'}
                       onClick={(e) => {
                         e.stopPropagation()
-                        setProjectDialog(p)
+                        openSettings(p)
                       }}
                     >
                       <IconSettings size={13} />
@@ -712,9 +771,16 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
             <div className="brand-sub">{getBrand().tagline}</div>
           </div>
         </button>
-        <button className="btn primary block new-chat" onClick={() => newChat(null)}>
-          <IconPlus size={16} /> New chat
-        </button>
+        <ModeSwitch mode={mode} onChange={setMode} bots={botProjects.length} />
+        {mode === 'bots' ? (
+          <button className="btn primary block new-chat" onClick={() => setBotDialog('new')}>
+            <IconPlus size={16} /> New bot
+          </button>
+        ) : (
+          <button className="btn primary block new-chat" onClick={() => newChat(null)}>
+            <IconPlus size={16} /> New chat
+          </button>
+        )}
         <label className="side-search">
           <IconSearch size={14} />
           <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Search chats and what was said" />
@@ -766,6 +832,27 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
           </div>
         )}
         <nav className="sessions">
+          {mode === 'bots' && (
+            <>
+              <div className="section-head">
+                <span>Bots</span>
+                <button className="link small" title="Bring your bots across from Grok Bot" onClick={() => setBotImport(true)}>
+                  Import
+                </button>
+                <button className="icon-btn sm" title="New bot" onClick={() => setBotDialog('new')}>
+                  <IconPlus size={14} />
+                </button>
+              </div>
+              {botProjects.map(projectBlock)}
+              {!botProjects.length && (
+                <button className="empty-project" onClick={() => setBotImport(true)}>
+                  <IconPlus size={13} /> Import your bots from Grok Bot, or make a new one
+                </button>
+              )}
+            </>
+          )}
+          {mode === 'bitbull' && (
+          <>
           <div className="section-head">
             <span>Projects</span>
             <button className="icon-btn sm pound-new" title="New BitBull Pound project: a team of dogs, each on the model you choose for the job" onClick={() => setProjectDialog('new-pound')}>
@@ -775,8 +862,8 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
               <IconPlus size={14} />
             </button>
           </div>
-          {liveProjects.map(projectBlock)}
-          {!liveProjects.length && (
+          {plainProjects.map(projectBlock)}
+          {!plainProjects.length && (
             <button className="empty-project" onClick={() => setProjectDialog('new')}>
               <IconFolder size={13} /> Group chats, files and instructions into a project
             </button>
@@ -808,6 +895,8 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
             )
           })}
           {!sessions.length && <p className="muted small pad">Your chats will appear here.</p>}
+          </>
+          )}
 
           {(archivedProjects.length > 0 || archivedChats.length > 0) &&
             (() => {
@@ -883,6 +972,20 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
 
       <main className="main">
         <StaleBar loadedFrom={cfg.build?.startedAt} />
+        {vault.locked && (
+          <div className="build-bar vault" role="status">
+            <b>Your stored keys are locked</b>
+            <span className="build-bar-text" title="Keys saved in Settings are kept encrypted and are locked every time BitBull restarts. The key that opens them stays on this PC.">
+              {vault.waiting.length ? `${vault.waiting.join(', ')} ${vault.waiting.length === 1 ? 'is' : 'are'} off until you unlock them.` : 'Anything that uses a key saved in Settings is off until you unlock them.'}
+              {vault.note ? ` ${vault.note}` : onThisPc() ? '' : ' They can only be unlocked from BitBull on the PC it runs on.'}
+            </span>
+            {onThisPc() && (
+              <button className="btn" disabled={vault.busy} onClick={() => void unlockVault(true)}>
+                {vault.busy ? 'Waiting for your OK in Windows…' : 'Unlock'}
+              </button>
+            )}
+          </div>
+        )}
         {(() => {
           // Which code this is: said out loud whenever it isn't the live BitBull on main, so a test
           // stack or a branch being tried is never mistaken for the real one.
@@ -916,8 +1019,8 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
           </button>
           <div className="topbar-title">
             {currentProject && (
-              <button className="crumb" onClick={() => setProjectDialog(currentProject)} title="Project settings">
-                <span className={`pdot pc-${currentProject.color}`} />
+              <button className="crumb" onClick={() => openSettings(currentProject)} title={currentProject.bot ? 'Bot settings' : 'Project settings'}>
+                {currentProject.bot ? <img className="bot-row-dog" src={dogOf(currentProject.bot.dog).head} width={20} height={20} alt="" draggable={false} /> : <span className={`pdot pc-${currentProject.color}`} />}
                 <span className="crumb-name">{currentProject.name}</span>
                 <span className="crumb-sep">/</span>
               </button>
@@ -972,7 +1075,7 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
               <IconSearch size={14} /> QA Hound
             </button>
           )}
-          {currentProject && (
+          {currentProject && !currentProject.bot && (
             <button className="btn files-btn pound-btn" aria-label="BitBull Pound" title="BitBull Pound: this project's team of dogs and the model each one runs on" onClick={() => setPoundFor({ project: currentProject })}>
               <img src={POUND_ROLES[0].head} width={16} height={16} alt="" draggable={false} /> <span className="pound-btn-label">BitBull Pound</span>
             </button>
@@ -980,6 +1083,9 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
           <ModelPicker models={models} value={model} onChange={setModel} />
         </header>
         <div className="chat-row">
+          {mode === 'bots' && !active && !currentProject?.bot && (
+            <BotsHome bots={botProjects} onOpen={(p) => newChat(p.id)} onNew={() => setBotDialog('new')} onImport={() => setBotImport(true)} onEdit={(p) => setBotDialog(p)} />
+          )}
           <Chat
             key={viewKey}
             session={active}
@@ -996,7 +1102,7 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
             onPickModel={setModel}
             models={models}
             onOpenChat={(id) => void openById(id)}
-            onOpenPound={currentProject ? () => setPoundFor({ project: currentProject }) : undefined}
+            onOpenPound={currentProject && !currentProject.bot ? () => setPoundFor({ project: currentProject }) : undefined}
           />
           {resOpen ? (
             <ResourcesPanel
@@ -1217,6 +1323,33 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
             // chats not started yet in this project go on the Alpha Dog's model
             if (p.enabled && p.models.alpha && !active && draftProjectId === poundFor.project.id) setModel(p.models.alpha)
             setPoundFor(null)
+          }}
+        />
+      )}
+      {botDialog && (
+        <BotDialog
+          project={botDialog === 'new' ? null : botDialog}
+          onClose={() => setBotDialog(null)}
+          onProjectSettings={(p) => (setBotDialog(null), setProjectDialog(p))}
+          onSaved={(p, isNew) => {
+            setBotDialog(null)
+            void refreshProjects()
+            if (isNew) newChat(p.id)
+          }}
+          onDeleted={(id) => {
+            setBotDialog(null)
+            if (draftProjectId === id) setDraftProjectId(null)
+            void refreshProjects()
+            void refreshSessions()
+          }}
+        />
+      )}
+      {botImport && (
+        <BotImportDialog
+          onClose={() => setBotImport(false)}
+          onImported={() => {
+            setBotImport(false)
+            void refreshProjects()
           }}
         />
       )}

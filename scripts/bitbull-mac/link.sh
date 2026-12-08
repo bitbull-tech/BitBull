@@ -47,7 +47,7 @@ check_linkable() {
   case "$full" in "$BB_REPO/data"|"$BB_REPO/data/"*) die "Refusing to link BitBull's own data folder." ;; esac
 }
 
-SECRET_NAMES=".env .ssh .aws .azure .gnupg .kube .docker .hippius .bittensor .npmrc .pypirc .netrc .git-credentials id_rsa id_dsa id_ecdsa id_ed25519 credentials credentials.json secrets.json wallet.dat cookies key4.db logins.json settings.local.json"
+SECRET_NAMES=".env .ssh .aws .azure .gnupg .kube .docker .hippius .bittensor .npmrc .pypirc .netrc .git-credentials id_rsa id_dsa id_ecdsa id_ed25519 credentials credentials.json secrets.json wallet.dat cookies key4.db logins.json settings.local.json MetaQuotes Jts Exodus Electrum"
 SECRET_GLOBS='*.pem *.key *.pfx *.p12 *.ppk *.jks *.keystore *.kdbx *.ovpn *.wallet wallet*.json *seed*.txt *mnemonic* .env.* coldkey* hotkey* id_*'
 
 # Everything in a folder that looks like a key, password store or wallet, one relative path per

@@ -399,3 +399,15 @@ test("a token someone else is polling is explained", async () => {
   conflict = false;
   tg._stopTelegram();
 });
+
+test("a test BitBull leaves the bot to the live one", async () => {
+  seenTokens.clear();
+  tg.startTelegram({ test: true });
+  await new Promise((r) => setTimeout(r, 150));
+  const s = tg.telegramState();
+  assert.equal(s.status, "off");
+  assert.equal(s.waiting, "test");
+  assert.match(s.error, /test BitBull/);
+  assert.equal(seenTokens.size, 0, "the live bot's token is never used from a test stack");
+  tg._stopTelegram();
+});

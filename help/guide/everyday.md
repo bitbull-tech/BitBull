@@ -52,6 +52,18 @@ through: don't send secrets that way. And whoever can use your Telegram account 
 BitBull, so turn on Telegram's two-step verification. How pairing is protected, the network
 opening it needs, and how to switch it off are in [docs/TELEGRAM.md](https://github.com/bitbull-tech/BitBull/blob/main/docs/TELEGRAM.md).
 
+**If the bot stops answering.** The usual reason is that BitBull restarted (a deploy, an update, a
+reboot). The bot's token is one of the keys saved in Settings, and those are kept encrypted and
+**lock on every restart**; the key that opens them stays on your PC. Until they are unlocked there
+is no token, so the bot is silent. Open BitBull on that PC: a bar across the top says "Your stored
+keys are locked" and names what is off; press **Unlock**, then **OK** in the Windows box. Your
+pairing is kept, so there is nothing to set up again. Settings → Integrations → Telegram shows
+the same reason, and Activity records it once. If you want the bot to come back by itself after a
+restart with nobody at the PC, put `TELEGRAM_BOT_TOKEN` in `.env` instead of Settings: it is then
+read at start-up like the SayGM key, at the cost of sitting in a plain file. Other causes are
+shown the same way: another program reading the same bot, or a token that @BotFather revoked. A
+test BitBull (`test-stack.ps1`) never runs the bot, so it can't take messages from the live one.
+
 ## Leadpoet: lead generation
 [Leadpoet](https://leadpoet.com) is Bittensor subnet 71: it finds companies and contacts that
 fit your ideal customer, with the evidence for each, and writes and sends email and LinkedIn

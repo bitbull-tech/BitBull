@@ -11,6 +11,7 @@
  * so "every day at 08:00" stays at 08:00 across daylight-saving changes. A run that came due
  * while BitBull was off runs once when it starts again, not once per missed time.
  */
+import { isBot } from "./bots.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { config, type EngineId } from "./config.js";
@@ -242,7 +243,8 @@ function check(input: ScheduleInput) {
     name: v.name,
     prompt: v.prompt,
     projectId,
-    engine: (v.engine ?? config.agent.defaultEngine) as EngineId,
+    // a bot's runs are on OpenCode, whatever was asked (bots.ts)
+    engine: (isBot(projectId) ? "opencode" : (v.engine ?? config.agent.defaultEngine)) as EngineId,
     model: v.model ?? config.agent.defaultModel,
     spec: v.spec,
     enabled: v.enabled ?? true,

@@ -203,6 +203,24 @@ export function NetworkPanel() {
         <p className="muted small">Nothing has been refused since BitBull started.</p>
       )}
 
+      {!!net.hardBlock?.length && (
+        <>
+          <h3>Never reachable</h3>
+          <p className="muted small">Wallets, brokers and banks are refused for every agent and bot, and can’t be approved here or from a request. Changing this list means changing BitBull itself.</p>
+          <ul className="net-list">
+            {net.hardBlock.map((c) => (
+              <li key={c.id}>
+                <span className="pill bad">blocked</span>
+                <details className="net-hard">
+                  <summary>{c.label} ({c.domains.length} sites)</summary>
+                  <span className="mono muted small">{c.domains.join(', ')}</span>
+                </details>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
       {decided.length > 0 && (
         <>
           <h3>Recent requests from the agent</h3>

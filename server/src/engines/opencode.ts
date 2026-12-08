@@ -441,7 +441,7 @@ function channel<T>() {
  * The per-prompt tools map. question needs an interactive answer this UI can't give yet;
  * integrations are off unless the project enables them.
  */
-export function promptTools(o: { plan?: boolean; reviewSandbox?: boolean; noDelegate?: boolean; enabledMcp: string[]; integrationIds: string[]; routerMcp: string[] }): Record<string, boolean> {
+export function promptTools(o: { plan?: boolean; reviewSandbox?: boolean; noDelegate?: boolean; bot?: { shell: boolean; web: boolean }; enabledMcp: string[]; integrationIds: string[]; routerMcp: string[] }): Record<string, boolean> {
   const enabled = new Set(o.enabledMcp);
   return {
     question: false,
@@ -469,6 +469,17 @@ export function promptTools(o: { plan?: boolean; reviewSandbox?: boolean; noDele
     cathedral_review_exec: !!(o.plan && o.reviewSandbox && enabled.has("cathedral")),
     // A BitBull Pound dog works on its own task and can't hand it on (pound.ts refuses too, when it can tell who asks).
     ...(o.noDelegate ? { bitbull_pound_delegate: false, bitbull_pound_wait: false, task: false } : {}),
+    // A bot (bots.ts) gets what its owner ticked and no more: no shell, no web tools, and never
+    // subagents or the pound (a subagent's tools are its own, so it would walk round these).
+    ...(o.bot
+      ? {
+          task: false,
+          bitbull_pound_delegate: false,
+          bitbull_pound_wait: false,
+          ...(o.bot.shell ? {} : { bash: false }),
+          ...(o.bot.web ? {} : { webfetch: false, websearch: false, codesearch: false, bitbull_request_network_access: false }),
+        }
+      : {}),
   };
 }
 
@@ -686,6 +697,7 @@ export const opencodeEngine: AgentEngine = {
             plan: input.plan,
             reviewSandbox: input.reviewSandbox,
             noDelegate: input.noDelegate,
+            bot: input.bot,
             enabledMcp: Object.keys(input.mcp),
             integrationIds: integrations().map((i) => i.id),
             routerMcp: s.mcp.map((m) => m.name),

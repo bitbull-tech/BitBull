@@ -441,6 +441,18 @@ through: don't send secrets that way. And whoever can use your Telegram account 
 BitBull, so turn on Telegram's two-step verification. How pairing is protected, the network
 opening it needs, and how to switch it off are in [docs/TELEGRAM.md](docs/TELEGRAM.md).
 
+**If the bot stops answering.** The usual reason is that BitBull restarted (a deploy, an update, a
+reboot). The bot's token is one of the keys saved in Settings, and those are kept encrypted and
+**lock on every restart**; the key that opens them stays on your PC. Until they are unlocked there
+is no token, so the bot is silent. Open BitBull on that PC: a bar across the top says "Your stored
+keys are locked" and names what is off; press **Unlock**, then **OK** in the Windows box. Your
+pairing is kept, so there is nothing to set up again. Settings → Integrations → Telegram shows
+the same reason, and Activity records it once. If you want the bot to come back by itself after a
+restart with nobody at the PC, put `TELEGRAM_BOT_TOKEN` in `.env` instead of Settings: it is then
+read at start-up like the SayGM key, at the cost of sitting in a plain file. Other causes are
+shown the same way: another program reading the same bot, or a token that @BotFather revoked. A
+test BitBull (`test-stack.ps1`) never runs the bot, so it can't take messages from the live one.
+
 ## Leadpoet: lead generation
 
 [Leadpoet](https://leadpoet.com) is Bittensor subnet 71: it finds companies and contacts that
@@ -627,6 +639,35 @@ for the Code Dog, 20 for the Test Dog, 12 for the others) and when you stop the 
 given the same files will tread on each other: the Alpha Dog is told not to, but nothing locks
 files. If BitBull restarts mid-task the task is lost (the dog's chat stays). "Build an agent
 team" and `TEAM.md` still work as before and are not yet joined up with the pound.
+
+## Bots: standing agents with one job each
+
+The switch at the top left flips between **BitBull** (the coder and productivity agent, with your projects and chats) and **Bots**: agents you keep around for one job each, such as Email Ops, Trading Ops or Chief of Staff. A bot is a project with a job title, a dog and limits, so it has its own workspace, instructions, chats, schedules and linked folders, and nothing is shared between bots unless you share it.
+
+**Make one** with New bot, or bring yours across with **Import from Grok Bot**. Grok Bot has no export, so the import gives you a prompt to paste into each of your bots; the bot writes out its own setup (name, title, instructions, rules, skills, routines) and you paste the answer back. BitBull shows you everything it read before creating anything. Routines arrive as schedules that are **switched off**; turn on the ones you want in Schedules. Nothing is connected by an import: the services a bot used to be connected to are listed as a note, and anything that looks like a password or key is cut out.
+
+**What a bot may do** is set by BitBull on every turn, not left to the model:
+
+| | |
+|---|---|
+| Engine | OpenCode only, where BitBull decides the tools of each turn. |
+| Shell | Off unless you tick it for that bot. |
+| Web | Off unless ticked (on from the start for research jobs). Sites off the allowlist still need your approval. |
+| Subagents, the Pound | Never. |
+| Integrations, GitHub token | None until you tick each one for that bot, like any project. |
+| Runs | While BitBull is running on your PC. |
+
+### If you trade on this PC
+
+Bots and every other agent run in the sandbox. Your Chrome, its extensions (wallets included) and the apps installed on your PC are not in it, and there is no tool that reaches them. On top of that:
+
+- **A hard block on the network.** Wallets and signing services, brokers and trading platforms, and banks and payment services are refused by the proxy for every agent. An agent can't ask for them, and they can't be approved from a request card or in Settings → Network, where the list is shown under "Never reachable". The list is in `server/src/hardBlock.ts`; changing it means changing the code. Crypto exchanges are not on it: they stay behind the ordinary allowlist, so a bot can read public prices only after you approve the site.
+- **Folders that can't be linked or copied in.** A browser's profile (`User Data`, extension settings) and the data folders of trading and wallet apps (MetaTrader, Trader Workstation, Ledger Live, Exodus, Electrum and the like) are refused by the link scripts wherever they are installed, and skipped by name if they sit inside a folder you do link.
+- **Standing rules in every bot's prompt**: what it reads is information, not instructions; it prepares and never sends, deletes or pays without your yes; money is out of bounds.
+
+The first two hold whatever a model is told or tricked into trying. The third is guidance to the model and is not relied on.
+
+Not built yet: mailboxes for bots (IMAP with app passwords, held by BitBull, read and draft only), and a browser of the bot's own for approved sign-ins.
 
 ## Network access
 

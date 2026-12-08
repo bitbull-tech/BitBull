@@ -29,6 +29,7 @@ import { config } from "./config.js";
 import { db, sessions } from "./db.js";
 import { chatModels, type ModelInfo } from "./models.js";
 import { abortTurn, activeTurnId, collectTurn, startTurn } from "./turns.js";
+import { vaultExists, vaultUnlocked } from "./vault.js";
 
 // ---------- small pieces ----------
 
@@ -171,7 +172,24 @@ interface Bot {
   name: string;
 }
 let bot: Bot | null = null;
-const state: { status: "off" | "connecting" | "on" | "error"; error: string; ignored: number } = { status: "off", error: "", ignored: 0 };
+const state: { status: "off" | "connecting" | "on" | "error"; error: string; ignored: number; waiting?: "vault" | "test" } = { status: "off", error: "", ignored: 0 };
+
+/**
+ * A pairing is on record but there is no token to run the bot with, because the token is one of
+ * the stored keys and they are locked (they lock whenever BitBull restarts, and unlock from
+ * BitBull on the PC that holds the key). The bot is silent until then: say so, don't look "off".
+ */
+const lockedOut = () => !token() && !!meta.get(OWNER_KEY) && vaultExists() && !vaultUnlocked();
+/** A test stack (scripts/bitbull-wsl/test-stack.ps1) must never read the live bot: two readers fight over every message. */
+let testStack = false;
+
+/** Problems go to the Activity log once each, not every time polling notices them again. */
+let lastSaid = "";
+function say(level: "info" | "warn", message: string) {
+  if (message === lastSaid) return;
+  lastSaid = message;
+  record({ level, source: "telegram", message });
+}
 
 /** What Settings shows. Never includes the token. */
 export function telegramState() {
@@ -181,6 +199,8 @@ export function telegramState() {
     configured: !!token(),
     status: state.status,
     error: state.error,
+    /** paired, but silent until something else happens: the stored keys are locked, or this is a test stack */
+    waiting: state.waiting ?? null,
     bot: bot ? { username: bot.username, name: bot.name, link: `https://t.me/${bot.username}` } : null,
     paired: o ? { name: o.name, pairedAt: o.pairedAt } : null,
     pairing: p && bot ? { code: p.code, expiresAt: p.expiresAt, link: `https://t.me/${bot.username}?start=${p.code}`, command: `/start ${p.code}` } : null,
@@ -471,6 +491,7 @@ async function poll(tok: string, signal: AbortSignal) {
       const err = e as TelegramError;
       state.status = "error";
       state.error = err.code === 401 || err.code === 404 ? "Telegram didn't accept that token. Copy it again from @BotFather." : err.message;
+      say("warn", `Telegram is not connected: ${state.error}`);
       if (err.code === 401 || err.code === 404) return; // a bad token stays bad: wait for a new one
       await sleep(wait, signal);
       wait = Math.min(wait * 2, 60_000);
@@ -485,6 +506,7 @@ async function poll(tok: string, signal: AbortSignal) {
       if (state.status !== "on") {
         state.status = "on";
         state.error = "";
+        say("info", "Telegram is connected again");
       }
       wait = 2000;
       for (const u of updates) {
@@ -504,12 +526,14 @@ async function poll(tok: string, signal: AbortSignal) {
       state.status = "error";
       if (err.code === 401 || err.code === 404) {
         state.error = "Telegram stopped accepting the token (revoked?). Paste the new one from @BotFather.";
+        say("warn", `Telegram stopped: ${state.error}`);
         return;
       }
       state.error =
         err.code === 409
           ? "Something else is using this bot's token (another BitBull, another program, or a webhook). A bot can only be read from one place."
           : err.message;
+      say("warn", `Telegram is not answering messages: ${state.error}`);
       await sleep(err.code === 409 ? 30_000 : wait, signal);
       wait = Math.min(wait * 2, 60_000);
     }
@@ -518,7 +542,7 @@ async function poll(tok: string, signal: AbortSignal) {
 
 /** Bring polling in line with the current token: start, stop, or restart on a new token. */
 export function syncTelegram() {
-  const tok = token();
+  const tok = testStack ? "" : token();
   if (run && run.token === tok) return;
   if (run) {
     run.stop.abort();
@@ -529,8 +553,18 @@ export function syncTelegram() {
   if (!tok) {
     state.status = "off";
     state.error = "";
+    state.waiting = undefined;
+    if (testStack && token()) {
+      state.waiting = "test";
+      state.error = "This is a test BitBull, so the Telegram bot is left to the live one: a bot can only be read from one place.";
+    } else if (lockedOut()) {
+      state.waiting = "vault";
+      state.error = "Your stored keys are locked (they lock whenever BitBull restarts), and the bot's token is one of them. Unlock them in BitBull on the PC it runs on and the bot answers again; your pairing is kept.";
+      say("warn", `Telegram is paired but silent: ${state.error}`);
+    }
     return;
   }
+  state.waiting = undefined;
   if (!validToken(tok)) {
     state.status = "error";
     state.error = "That doesn't look like a bot token (it should look like 123456789:AA…). Copy it again from @BotFather.";
@@ -551,7 +585,8 @@ export function syncTelegram() {
  * Follows the token wherever it changes (Settings, .env reload, the vault locking or unlocking)
  * by looking every few seconds, rather than hooking every place that can change it.
  */
-export function startTelegram() {
+export function startTelegram(opts: { test?: boolean } = {}) {
+  testStack = !!opts.test;
   syncTelegram();
   setInterval(syncTelegram, 3000).unref();
 }
@@ -565,6 +600,9 @@ export function _stopTelegram() {
   state.status = "off";
   state.error = "";
   state.ignored = 0;
+  state.waiting = undefined;
+  testStack = false;
+  lastSaid = "";
   lastIgnoredLog.clear();
 }
 export const _pairingCode = () => livePairing()?.code;

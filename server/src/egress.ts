@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { record } from "./activity.js";
 import { config, DATA_DIR, ROOT } from "./config.js";
+import { hardBlocked, hardBlockList, hardBlockText } from "./hardBlock.js";
 
 /**
  * Network access on request.
@@ -244,9 +245,19 @@ export async function fromEgress(remote: string | undefined) {
 }
 
 /** Squid asks: may this host (not on the static list) be reached? Refusals are remembered. */
+const hardSeen = new Set<string>();
 export function proxyCheck(rawHost: string): boolean {
   const host = normalizeHost(rawHost);
   if (!host) return false;
+  // the hard block answers first: no approval, old or new, opens a wallet, a broker or a bank
+  if (hardBlocked(host)) {
+    if (!hardSeen.has(host)) {
+      hardSeen.add(host);
+      if (hardSeen.size > 500) hardSeen.clear();
+      record({ level: "warn", source: "network", message: `Blocked ${host}: on the hard block (${hardBlocked(host)}), which nothing can open` });
+    }
+    return false;
+  }
   if (isApproved(host) || builtIn(host)) return true;
   const now = new Date().toISOString();
   const b = blocked.get(host);
@@ -272,6 +283,12 @@ export async function requestAccess(input: { domain: string; reason: string; ses
   const host = normalizeHost(input.domain);
   if (!proxied()) return { ok: true, text: "There is no egress proxy in this environment, so nothing needs approving. If the request still fails, the cause is something else." };
   if (!host) return { ok: false, text: `"${input.domain}" isn't a domain name. Ask for a host such as api.example.com (no IP addresses, ports or paths).` };
+  // wallets, brokers, banks: refused before a card is ever raised (hardBlock.ts)
+  const hard = hardBlockText(host);
+  if (hard) {
+    record({ level: "warn", source: "network", sessionId: input.sessionId, message: `Refused a request for ${host}: on the hard block`, detail: String(input.reason ?? "").slice(0, 300) });
+    return { ok: false, text: hard };
+  }
   const reason = String(input.reason ?? "").trim().slice(0, 600);
   if (!reason) return { ok: false, text: "Give a reason: one sentence the user can judge, saying what you need from this domain and why." };
   if (onStatic(host) || isApproved(host)) {
@@ -340,6 +357,7 @@ export function decide(id: string, decision: "host" | "domain" | "deny"): Access
   const r = requests.find((x) => x.id === id);
   if (!r) return null;
   if (r.status !== "pending") return r;
+  if (decision !== "deny" && hardBlocked(r.host)) throw new ScopeRefused(hardBlockText(r.host)!);
   r.decidedAt = new Date().toISOString();
   if (decision === "deny") r.status = "denied";
   else {
@@ -366,6 +384,7 @@ export function decide(id: string, decision: "host" | "domain" | "deny"): Access
 export function addApproval(rawHost: string, scope: Scope, reason?: string): Approval | null {
   const host = normalizeHost(rawHost);
   if (!host) return null;
+  if (hardBlocked(host)) throw new ScopeRefused(hardBlockText(host)!);
   const target = scope === "domain" ? domainOf(host) : host;
   if (scope === "domain" && isBareSuffix(target)) {
     throw new ScopeRefused(`${target} is a suffix anyone can register under, not one owner's domain — allow individual hosts instead.`);
@@ -427,6 +446,8 @@ export function networkState() {
     approved,
     requests: listRequests(),
     blocked: [...blocked.values()].sort((a, b) => b.lastAt.localeCompare(a.lastAt)).slice(0, 50),
+    /** never reachable, whatever is approved: wallets, brokers, banks (hardBlock.ts) */
+    hardBlock: hardBlockList(),
   };
 }
 

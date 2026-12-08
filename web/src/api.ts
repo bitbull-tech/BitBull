@@ -32,6 +32,34 @@ export interface Project {
   archived_at?: number | null
   created_at: number
   updated_at: number
+  /** set = this project is a bot (server/src/bots.ts) */
+  bot?: BotMeta | null
+}
+
+export type BotDog = 'hannibal' | 'face' | 'murdoch' | 't' | 'gladiator' | 'labcoat' | 'presenter' | 'pointer' | 'phone' | 'folded' | 'suit' | 'hoodie' | 'judge' | 'hivis' | 'sherlock'
+export interface BotMeta {
+  title: string
+  dog: BotDog
+  /** may run commands in the sandbox */
+  shell: boolean
+  /** may read pages and search, through the allowlist */
+  web: boolean
+  source?: 'grok'
+}
+/** One bot read out of a pasted Grok Bot export (server/src/botImport.ts), before anything is created */
+export interface ImportedBot {
+  name: string
+  title: string
+  description: string
+  instructions: string
+  rules: string[]
+  skills: { name: string; text: string }[]
+  routines: { name: string; prompt: string; note?: string; when: { kind: 'interval'; everyMinutes: number } | { kind: 'daily'; time: string; days: number[]; tz: string } | { kind: 'trigger'; text: string } }[]
+  connectors: string[]
+  notes: string[]
+  dog: BotDog
+  web: boolean
+  exists: boolean
 }
 
 export interface ProjectInput {
@@ -290,6 +318,8 @@ export interface TelegramState {
   paired: { name: string; pairedAt: number } | null
   pairing: { code: string; expiresAt: number; link: string; command: string } | null
   ignored: number
+  /** paired but silent: the stored keys are locked ('vault'), or this is a test BitBull ('test') */
+  waiting?: 'vault' | 'test' | null
 }
 
 /** What is left to spend (server/src/balances.ts), read with the keys BitBull holds */
@@ -649,6 +679,8 @@ export interface NetworkState {
   approved: { host: string; scope: 'host' | 'domain'; approvedAt: string; reason?: string }[]
   requests: NetworkRequest[]
   blocked: { host: string; count: number; firstAt: string; lastAt: string }[]
+  /** never reachable and never approvable: wallets, brokers, banks (server/src/hardBlock.ts) */
+  hardBlock?: { id: string; label: string; domains: string[] }[]
 }
 
 export const getToken = () => {
@@ -722,6 +754,14 @@ export const api = {
   updateProject: (id: string, p: Partial<ProjectInput>) =>
     req<{ project: Project }>(`/api/projects/${id}`, { method: 'PATCH', body: JSON.stringify(p) }),
   deleteProject: (id: string) => req(`/api/projects/${id}`, { method: 'DELETE' }),
+  createBot: (b: { name: string; description?: string; instructions?: string; color?: string } & Partial<BotMeta>) =>
+    req<{ project: Project }>('/api/bots', { method: 'POST', body: JSON.stringify(b) }),
+  setBot: (id: string, b: Partial<BotMeta>) => req<{ project: Project }>(`/api/projects/${id}/bot`, { method: 'PUT', body: JSON.stringify(b) }),
+  botImportPrompt: () => req<{ prompt: string }>('/api/bots/import'),
+  botImportPreview: (text: string, tz: string) =>
+    req<{ bots: ImportedBot[]; problems: string[] }>('/api/bots/import/preview', { method: 'POST', body: JSON.stringify({ text, tz }) }),
+  botImport: (text: string, tz: string, names: string[], dogs: Record<string, BotDog>) =>
+    req<{ projects: Project[] }>('/api/bots/import', { method: 'POST', body: JSON.stringify({ text, tz, names, dogs }) }),
   integrations: () =>
     req<{ integrations: IntegrationInfo[]; atlasWorkflows: { file: string; title: string; inputs: string[] }[] }>('/api/integrations'),
   integrationStatus: () => req<{ integrations: IntegrationStatus[] }>('/api/integrations/status'),
@@ -748,7 +788,7 @@ export const api = {
   claimFolderChange: (id: string) => req<{ ok: boolean }>(`/api/folder-changes/${id}/claim`, { method: 'POST' }),
   setLinkProject: (name: string, project: string | null, on: boolean) =>
     req<{ projects: string[] }>(`/api/links/${encodeURIComponent(name)}/projects`, { method: 'POST', body: JSON.stringify({ project, on }) }),
-  vault: () => req<{ unlocked: boolean; exists: boolean; keys: string[]; file: string }>('/api/vault'),
+  vault: () => req<{ unlocked: boolean; exists: boolean; keys: string[]; file: string; waiting?: string[] }>('/api/vault'),
   vaultUnlock: (key: string) => req<{ unlocked: boolean; keys: string[]; moved: string[] }>('/api/vault/unlock', { method: 'POST', body: JSON.stringify({ key }) }),
   vaultLock: () => req<{ unlocked: boolean }>('/api/vault/lock', { method: 'POST' }),
   repos: (projectId: string) => req<{ repos: RepoInfo[] }>(`/api/projects/${projectId}/repos`),

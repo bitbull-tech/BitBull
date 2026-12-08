@@ -1,5 +1,6 @@
 import { readFileSync, existsSync } from "node:fs";
 import { poundGuide, setPoundDeps } from "./pound.js";
+import { botGuide, botLimits } from "./bots.js";
 import { withheldEnv } from "./projectGates.js";
 import { config, shellAllowed, type EngineId } from "./config.js";
 import { messages, projects, sessions, workspaceFor, type ProjectRow, type SessionRow } from "./db.js";
@@ -64,6 +65,9 @@ function systemPrompt(project: ProjectRow | null | undefined, engine: EngineId, 
     // the project's BitBull Pound, for the chat that hands the work out (never for one of its dogs)
     const pound = poundGuide(project.id, sessionId);
     if (pound) parts.push(pound);
+    // a bot's standing rules come last, so nothing in its project's own instructions sits below them
+    const bot = botGuide(project.id);
+    if (bot) parts.push(bot);
   }
   return parts.join("\n");
 }
@@ -115,6 +119,13 @@ export async function* runTurn(
     return;
   }
   const engine = engines[session.engine];
+  // A bot's limits are set per turn by BitBull on OpenCode; the Claude engine has no such switch,
+  // so a bot never runs there (a chat moved into a bot's project from the Claude engine lands here).
+  const bot = botLimits(session.project_id);
+  if (bot && session.engine !== "opencode") {
+    yield { type: "error", message: "Bots run on the OpenCode engine only, where BitBull can hold them to their limits. Start a new chat with this bot." };
+    return;
+  }
 
   const project = projects.get(session.project_id);
   const cwd = workspaceFor(project);
@@ -186,6 +197,7 @@ export async function* runTurn(
       plan: opts.plan,
       reviewSandbox: opts.reviewSandbox,
       noDelegate: opts.noDelegate,
+      bot,
       withholdEnv: withheldEnv(session.project_id),
     })) {
       // Never let a credential reach the UI, the chat history or Ditto, whatever printed it

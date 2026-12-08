@@ -9,6 +9,9 @@ const NAMES = new Set([
   ".env", ".ssh", ".aws", ".azure", ".gnupg", ".kube", ".docker", ".hippius", ".bittensor",
   ".npmrc", ".pypirc", ".netrc", ".git-credentials", "credentials", "credentials.json", "secrets.json",
   "wallet.dat", "key4.db", "logins.json", "settings.local.json", "login data", "cookies",
+  // A browser's profile (its sign-ins, sessions and extensions, wallets among them) and trading
+  // or wallet apps' own data folders: the owner trades on this PC, and no agent gets near these.
+  "user data", "local extension settings", "extension settings", "metaquotes", "jts", "ledger live", "exodus", "electrum",
 ]);
 
 const GLOBS: RegExp[] = [
@@ -18,6 +21,7 @@ const GLOBS: RegExp[] = [
   /^wallet.*\.json$/,
   /seed.*\.txt$/,
   /mnemonic/,
+  /^metatrader/, // MetaTrader 4, MetaTrader 5 and broker-branded installs
 ];
 
 /** Code and docs named after keys (hotkey.py, hotkeys.ts) are not wallet files. */

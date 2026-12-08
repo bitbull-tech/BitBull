@@ -435,7 +435,7 @@ function Do-VaultKey {
   $owner = New-Owner
   try {
     $q = [System.Windows.Forms.MessageBox]::Show($owner,
-      "BitBull wants the vault key to unlock your stored keys.`n`nOnly press OK if you just clicked Unlock in BitBull. This key decrypts every stored key, so nothing else should ever ask for it.",
+      "BitBull wants the vault key to unlock your stored keys.`n`nBitBull asks for this when you open it after it has started or restarted, and when you click Unlock. Press OK if you are opening or using BitBull right now. Until you do, keys saved in Settings stay locked and what uses them (the Telegram bot, for one) is off.`n`nPress Cancel if you are not: this key decrypts every stored key, so nothing else should ever ask for it.",
       "BitBull: unlock the vault?", "OKCancel", "Warning", "Button2")
   } finally { $owner.Close() }
   if ($q -ne [System.Windows.Forms.DialogResult]::OK) { return @{ ok = $false; cancelled = $true; message = "Not unlocked." } }

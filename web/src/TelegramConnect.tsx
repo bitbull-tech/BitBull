@@ -68,6 +68,7 @@ export function TelegramConnect({ onState }: { onState: (s: TelegramState) => vo
           <li>Pair your own Telegram account here. The bot then answers you and nobody else.</li>
         </ol>
       )}
+      {s.waiting && <p className="small lv-error-text">{s.error}</p>}
       {s.configured && s.status === 'connecting' && <p className="small muted">Connecting to Telegram…</p>}
       {s.configured && s.status === 'error' && <p className="small lv-error-text">{s.error}</p>}
 

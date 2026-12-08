@@ -59,6 +59,8 @@ export interface RunInput {
   withholdEnv?: string[];
   /** One of a BitBull Pound's dogs at work (pound.ts): it can't hand work on, so the pound's tools are off. */
   noDelegate?: boolean;
+  /** A turn in a bot's project (bots.ts): what the owner allowed it. No shell or web tools unless true; never subagents. */
+  bot?: { shell: boolean; web: boolean };
 }
 
 export interface AgentEngine {

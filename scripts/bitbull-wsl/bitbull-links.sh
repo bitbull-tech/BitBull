@@ -89,6 +89,8 @@ copy_filtered() { # name winpath
     --exclude=.npmrc --exclude=.pypirc --exclude=.netrc --exclude=.git-credentials --exclude=credentials \
     --exclude=credentials.json --exclude=secrets.json --exclude=wallet.dat --exclude=key4.db --exclude=logins.json \
     --exclude=settings.local.json --exclude='Login Data' --exclude=Cookies \
+    --exclude='User Data' --exclude='Local Extension Settings' --exclude='Extension Settings' \
+    --exclude=MetaQuotes --exclude='MetaTrader*' --exclude=Jts --exclude='Ledger Live' --exclude=Exodus --exclude=Electrum \
     --exclude=node_modules --exclude=.venv --exclude=venv --exclude=__pycache__ --exclude=.cache \
     --delete --delete-excluded --safe-links --no-devices --no-specials \
     --chmod=D755,F644 --exclude-from="$HIDE/$1.exclude" "$src/" "$mirror/" || rc=$?

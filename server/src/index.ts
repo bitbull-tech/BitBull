@@ -56,6 +56,8 @@ import { inspectRepo, listRepos, repoDiffStat, syncRepo, addRepo, linkedRepos, s
 import { compareUrl, openPrFor, parseGithubRemote, requestDittoReview } from "./github.js";
 import { FOCUS, getSwarm, listSwarms, loadRuns, publicSwarm, resumeSwarm, startSwarm, stopSwarm } from "./swarm.js";
 import { alphaModel, jobsFor, poundFor, ROLE_INFO, ROLES, setPound } from "./pound.js";
+import { botFor, castFor, dogsTaken, DOGS, isBot, setBot, unsetBot } from "./bots.js";
+import { createImported, EXPORT_PROMPT, parseExport } from "./botImport.js";
 import { benchState, startBench } from "./houndBench.js";
 import { disconnect as saygmDisconnect, finishConnect as saygmFinish, SAYGM_CALLBACK, saygmConnectState, startConnect as saygmConnect } from "./saygmConnect.js";
 import { probeModel } from "./modelProbe.js";
@@ -748,7 +750,7 @@ const ProjectSchema = z.object({
   dittoSync: z.boolean().optional(),
 });
 const projectOut = (p: ReturnType<typeof projects.get>) =>
-  p && { ...p, integrations: projects.integrations(p), workspace: workspaceFor(p), dittoSync: !!p.ditto_sync, dittoSyncedAt: p.ditto_synced_at ?? null };
+  p && { ...p, integrations: projects.integrations(p), workspace: workspaceFor(p), dittoSync: !!p.ditto_sync, dittoSyncedAt: p.ditto_synced_at ?? null, bot: botFor(p.id) };
 
 app.get("/api/projects", (c) => c.json({ projects: projects.list().map(projectOut) }));
 
@@ -805,6 +807,69 @@ app.post("/api/projects/:id/ditto-sync", async (c) => {
 });
 
 /** Deletes the project record only: its chats become unfiled and its workspace folder stays on disk. */
+// ---------- bots (bots.ts): a project with a job, a dog and limits ----------
+const BotSchema = z.object({ title: z.string().max(80).optional(), dog: z.enum(DOGS).optional(), shell: z.boolean().optional(), web: z.boolean().optional() });
+
+app.post("/api/bots", async (c) => {
+  const raw = await c.req.json();
+  const body = ProjectSchema.pick({ name: true, description: true, instructions: true, color: true }).parse(raw);
+  const meta = BotSchema.parse(raw);
+  const cast = castFor(body.name, dogsTaken());
+  // a bot starts with no integrations: each one is ticked for it afterwards, like any project
+  const p = projects.create({ ...body, integrations: [] });
+  const bot = setBot(p.id, { title: meta.title ?? "", dog: meta.dog ?? cast.dog, shell: meta.shell ?? false, web: meta.web ?? cast.web });
+  mirrorSkillsInto(workspaceFor(p), withheldSkills(p.id));
+  writeGates();
+  record({ level: "info", source: "config", message: `Bot created: ${p.name} (${bot.shell ? "shell" : "no shell"}, ${bot.web ? "web" : "no web"})` });
+  return c.json({ project: projectOut(p) }, 201);
+});
+
+app.put("/api/projects/:id/bot", async (c) => {
+  const p = projects.get(c.req.param("id"));
+  if (!p) return c.json({ error: "not found" }, 404);
+  const raw = await c.req.json();
+  if (raw && raw.bot === null) {
+    unsetBot(p.id);
+    record({ level: "info", source: "config", message: `${p.name} is an ordinary project again (was a bot)` });
+    return c.json({ project: projectOut(p) });
+  }
+  const before = botFor(p.id);
+  const bot = setBot(p.id, { ...(before ?? {}), ...BotSchema.parse(raw) });
+  if (!before || before.shell !== bot.shell || before.web !== bot.web)
+    record({ level: bot.shell ? "warn" : "info", source: "config", message: `Bot ${p.name}: ${bot.shell ? "shell allowed" : "no shell"}, ${bot.web ? "web allowed" : "no web"}` });
+  return c.json({ project: projectOut(p) });
+});
+
+// Import from Grok Bot (botImport.ts): the prompt to paste into each bot, a preview of what came back, then create
+app.get("/api/bots/import", (c) => c.json({ prompt: EXPORT_PROMPT }));
+const BotImportSchema = z.object({ text: z.string().max(600_000), tz: z.string().max(64).optional() });
+app.post("/api/bots/import/preview", async (c) => {
+  const body = BotImportSchema.parse(await c.req.json());
+  const { bots, problems } = parseExport(body.text, body.tz);
+  const taken = dogsTaken();
+  return c.json({
+    problems,
+    bots: bots.map((b) => {
+      const cast = castFor(b.name, taken);
+      taken.push(cast.dog);
+      return { ...b, dog: cast.dog, web: cast.web, exists: projects.list().some((p) => p.name.toLowerCase() === b.name.toLowerCase()) };
+    }),
+  });
+});
+app.post("/api/bots/import", async (c) => {
+  const raw = await c.req.json();
+  const body = BotImportSchema.parse(raw);
+  const pick = z.object({ names: z.array(z.string().max(80)).max(60).optional(), dogs: z.record(z.string().max(80), z.enum(DOGS)).optional() }).parse(raw);
+  // parsed again here from the same text: what is created is what the server read, not what a page sent back
+  const { bots } = parseExport(body.text, body.tz);
+  const keep = pick.names ? bots.filter((b) => pick.names!.includes(b.name)) : bots;
+  if (!keep.length) return c.json({ error: "Nothing to import" }, 400);
+  const made = createImported(keep, { tz: body.tz, dogs: pick.dogs });
+  writeGates();
+  record({ level: "info", source: "config", message: `Imported ${made.length} bot${made.length === 1 ? "" : "s"} from Grok Bot: ${made.map((m) => m.name).join(", ")}. Their schedules are switched off until you turn them on.` });
+  return c.json({ created: made, projects: made.map((m) => projectOut(projects.get(m.projectId))) }, 201);
+});
+
 app.delete("/api/projects/:id", (c) => {
   projects.delete(c.req.param("id"));
   writeGates();
@@ -853,7 +918,8 @@ app.post("/api/sessions", async (c) => {
     })
     .parse(await c.req.json().catch(() => ({})));
   const s = sessions.create({
-    engine: (body.engine ?? config.agent.defaultEngine) as EngineId,
+    // a bot's chats are on OpenCode, where BitBull sets what each turn may do (bots.ts)
+    engine: (isBot(body.projectId) ? "opencode" : (body.engine ?? config.agent.defaultEngine)) as EngineId,
     // a chat in a project with a BitBull Pound starts on the Alpha Dog's model unless one was asked for
     model: body.model ?? alphaModel(body.projectId) ?? config.agent.defaultModel,
     title: body.title,
@@ -1079,7 +1145,8 @@ function migrateSecretsIntoVault(): string[] {
 }
 app.get("/api/vault", (c) => {
   migrateSecretsIntoVault();
-  return c.json({ unlocked: vaultUnlocked(), exists: vaultExists(), keys: vaultKeys(), file: vaultFile() });
+  // `waiting`: what is switched off until the vault is unlocked, in words for the "stored keys are locked" bar
+  return c.json({ unlocked: vaultUnlocked(), exists: vaultExists(), keys: vaultKeys(), file: vaultFile(), waiting: telegramState().waiting === "vault" ? ["Telegram"] : [] });
 });
 app.post("/api/vault/unlock", async (c) => {
   const body = z.object({ key: z.string().min(64).max(64) }).parse(await c.req.json());
@@ -1688,7 +1755,7 @@ await syncSkills().catch((e) => console.warn("[skills]", e instanceof Error ? e.
 if (config.router.key) await routerModels().catch((e) => console.warn("[router]", e instanceof Error ? e.message : e));
 scheduleCompat(buildInfo);
 startScheduler();
-startTelegram();
+startTelegram({ test: buildInfo.stack === "test" });
 const srv = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
   console.log(`[server] BitBull listening on http://${info.address}:${info.port}`);
 });

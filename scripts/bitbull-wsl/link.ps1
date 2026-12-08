@@ -68,6 +68,13 @@ function Test-Linkable([string]$full) {
   foreach ($d in $deny) {
     if ($lower -eq $d -or $lower.StartsWith("$d\")) { throw "Refusing to link a system or app-data folder ($full)." }
   }
+  # A browser's profile (sign-ins, extensions, wallets) and trading or wallet apps' own folders are
+  # never linked, wherever they are installed: the owner trades on this PC. Checked by folder name
+  # anywhere in the path, so a portable install or one outside AppData is covered too.
+  $never = @('user data', 'local extension settings', 'extension settings', 'metaquotes', 'jts', 'ledger live', 'exodus', 'electrum', 'tradingview', 'trader workstation', 'ibkr', 'thinkorswim')
+  foreach ($seg in ($lower -split '\\')) {
+    if ($never -contains $seg -or $seg -like 'metatrader*') { throw "Refusing to link a browser profile or a trading or wallet app's folder ($full). BitBull's agents are kept away from these." }
+  }
   $repoData = (Join-Path $Repo "data").ToLower()
   if ($lower -eq $repoData -or $lower.StartsWith("$repoData\")) { throw "Refusing to link BitBull's own data folder." }
 }
