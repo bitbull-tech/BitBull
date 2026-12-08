@@ -60,7 +60,7 @@ export interface RunInput {
   /** One of a BitBull Pound's dogs at work (pound.ts): it can't hand work on, so the pound's tools are off. */
   noDelegate?: boolean;
   /** A turn in a bot's project (bots.ts): what the owner allowed it. No shell or web tools unless true; never subagents. */
-  bot?: { shell: boolean; web: boolean };
+  bot?: { shell: boolean; web: boolean; mail?: boolean };
 }
 
 export interface AgentEngine {

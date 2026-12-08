@@ -667,7 +667,18 @@ Bots and every other agent run in the sandbox. Your Chrome, its extensions (wall
 
 The first two hold whatever a model is told or tricked into trying. The third is guidance to the model and is not relied on.
 
-Not built yet: mailboxes for bots (IMAP with app passwords, held by BitBull, read and draft only), and a browser of the bot's own for approved sign-ins.
+### Mail: read, and draft for your approval
+
+Bots → **Mail** is where you add mailboxes and where bots' drafts wait for you.
+
+- **Adding a mailbox.** Gmail (an app password, with IMAP switched on in Gmail), Krystal (the mailbox's password and the incoming server from Krystal's control panel), or any mailbox with IMAP over TLS on port 993. BitBull signs in once to check, then keeps the password in the vault, encrypted, and nowhere else. No bot is ever given it: bots ask BitBull, and BitBull talks to the mail server. Mail pauses while the vault is locked.
+- **Which bot reads what.** None, until you tick a mailbox in a bot's settings. A bot with a mailbox gets the mail tools and its own files and nothing else: no web, no shell, no memory, no connected services. It has read private mail written by strangers, so it is given no way to carry any of it out.
+- **Read-only.** Every folder is opened read-only, so nothing is marked read, moved or deleted, and reading from BitBull doesn't change what your mail app shows as unread.
+- **Drafts.** BitBull can't send mail; there is no sending code in it. A bot writes a draft, which waits under Mail. You can edit it, then **Save to Drafts** puts it in that mailbox's Drafts folder and you send it from your own mail app; or decline it.
+- **The network.** The proxy opens port 993 only to the servers of mailboxes you have added, and nothing else on that port. After updating to a version with mail, run Deploy so the proxy is rebuilt.
+- **Outlook.com, Hotmail and Live** mailboxes can't be added: Microsoft no longer accepts a password or app password over IMAP for them. Forward that mail to a mailbox BitBull can read.
+
+Not built yet: a browser of the bot's own for approved sign-ins.
 
 ## Network access
 

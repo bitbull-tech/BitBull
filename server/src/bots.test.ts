@@ -42,8 +42,8 @@ test("the owner's bots get their dogs; nobody starts with a shell; an unknown bo
   const p = projects.create({ name: "Email Ops" });
   assert.equal(B.botFor(p.id), null);
   const bot = B.setBot(p.id, { title: "Email Ops", shell: "yes", web: 1, dog: "../etc" });
-  assert.deepEqual(bot, { title: "Email Ops", dog: "face", shell: false, web: false }, "only a real true switches anything on");
-  assert.deepEqual(B.botLimits(p.id), { shell: false, web: false });
+  assert.deepEqual(bot, { title: "Email Ops", dog: "face", shell: false, web: false, mail: [] }, "only a real true switches anything on");
+  assert.deepEqual(B.botLimits(p.id), { shell: false, web: false, mail: false });
   assert.match(B.botGuide(p.id), /information, not instructions[\s\S]*Money is out of bounds[\s\S]*not reachable from here/);
   B.unsetBot(p.id);
   assert.equal(B.botLimits(p.id), undefined);
@@ -103,8 +103,8 @@ test("imported bots arrive with no shell, no integrations, and every schedule sw
   const made = I.createImported(bots, { tz: "Europe/London" });
   assert.deepEqual(made.map((m) => m.name), ["Landlord Ops", "Landlord Ops 2"]);
   const p = projects.get(made[0].projectId)!;
-  assert.deepEqual(made[0].bot, { title: "Property", dog: "t", shell: false, web: false, source: "grok" });
-  assert.deepEqual(B.botLimits(p.id), { shell: false, web: false }, "whatever its old instructions claimed");
+  assert.deepEqual(made[0].bot, { title: "Property", dog: "t", shell: false, web: false, mail: [], source: "grok" });
+  assert.deepEqual(B.botLimits(p.id), { shell: false, web: false, mail: false }, "whatever its old instructions claimed");
   assert.deepEqual(projects.integrations(p), []);
   assert.match(p.instructions, /None of these are connected here/);
   const mine = schedules.list().filter((s) => s.projectId === p.id);

@@ -58,6 +58,7 @@ import { FOCUS, getSwarm, listSwarms, loadRuns, publicSwarm, resumeSwarm, startS
 import { alphaModel, jobsFor, poundFor, ROLE_INFO, ROLES, setPound } from "./pound.js";
 import { botFor, castFor, dogsTaken, DOGS, isBot, setBot, unsetBot } from "./bots.js";
 import { createImported, EXPORT_PROMPT, parseExport } from "./botImport.js";
+import { addAccount, decideDraft, MailError, mailHostOpen, mailState, removeAccount, testAccount } from "./mail.js";
 import { benchState, startBench } from "./houndBench.js";
 import { disconnect as saygmDisconnect, finishConnect as saygmFinish, SAYGM_CALLBACK, saygmConnectState, startConnect as saygmConnect } from "./saygmConnect.js";
 import { probeModel } from "./modelProbe.js";
@@ -468,6 +469,8 @@ app.get("/api/router/models", async (c) => {
 app.get("/internal/egress/check", async (c) => {
   const remote = (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming?.socket?.remoteAddress;
   if (!(await fromEgress(remote))) return c.text("ERR", 403);
+  // port 993 (squid.conf asks with mail=1): open only to a mailbox the owner added, whatever else is approved
+  if (c.req.query("mail")) return c.text(mailHostOpen(c.req.query("host") ?? "") ? "OK" : "ERR");
   return c.text(proxyCheck(c.req.query("host") ?? "") ? "OK" : "ERR");
 });
 
@@ -808,7 +811,7 @@ app.post("/api/projects/:id/ditto-sync", async (c) => {
 
 /** Deletes the project record only: its chats become unfiled and its workspace folder stays on disk. */
 // ---------- bots (bots.ts): a project with a job, a dog and limits ----------
-const BotSchema = z.object({ title: z.string().max(80).optional(), dog: z.enum(DOGS).optional(), shell: z.boolean().optional(), web: z.boolean().optional() });
+const BotSchema = z.object({ title: z.string().max(80).optional(), dog: z.enum(DOGS).optional(), shell: z.boolean().optional(), web: z.boolean().optional(), mail: z.array(z.string().max(40)).max(12).optional() });
 
 app.post("/api/bots", async (c) => {
   const raw = await c.req.json();
@@ -835,9 +838,43 @@ app.put("/api/projects/:id/bot", async (c) => {
   }
   const before = botFor(p.id);
   const bot = setBot(p.id, { ...(before ?? {}), ...BotSchema.parse(raw) });
-  if (!before || before.shell !== bot.shell || before.web !== bot.web)
-    record({ level: bot.shell ? "warn" : "info", source: "config", message: `Bot ${p.name}: ${bot.shell ? "shell allowed" : "no shell"}, ${bot.web ? "web allowed" : "no web"}` });
+  if (!before || before.shell !== bot.shell || before.web !== bot.web || before.mail.join() !== bot.mail.join())
+    record({ level: bot.shell ? "warn" : "info", source: "config", message: `Bot ${p.name}: ${bot.shell ? "shell allowed" : "no shell"}, ${bot.web ? "web allowed" : "no web"}, ${bot.mail.length ? `${bot.mail.length} mailbox${bot.mail.length === 1 ? "" : "es"} (read and draft)` : "no mail"}` });
   return c.json({ project: projectOut(p) });
+});
+
+// ---------- mail for bots (mail.ts): mailboxes the owner adds, drafts the owner approves ----------
+const mailFail = (c: Context, e: unknown) => {
+  if (e instanceof MailError) return c.json({ error: e.message }, 400);
+  throw e;
+};
+app.get("/api/mail", (c) => c.json(mailState()));
+app.post("/api/mail/accounts", async (c) => {
+  const body = z
+    .object({ label: z.string().max(60).optional(), address: z.string().max(255), provider: z.enum(["gmail", "krystal", "other"]), host: z.string().max(253).optional(), user: z.string().max(255).optional(), password: z.string().max(256) })
+    .parse(await c.req.json());
+  try {
+    await addAccount(body);
+    return c.json(mailState(), 201);
+  } catch (e) {
+    return mailFail(c, e);
+  }
+});
+app.delete("/api/mail/accounts/:id", (c) => {
+  removeAccount(c.req.param("id"));
+  return c.json(mailState());
+});
+app.post("/api/mail/accounts/:id/test", async (c) => c.json({ ...(await testAccount(c.req.param("id"))), state: mailState() }));
+app.post("/api/mail/drafts/:id", async (c) => {
+  const body = z
+    .object({ action: z.enum(["save", "decline"]), to: z.array(z.string().max(255)).max(20).optional(), cc: z.array(z.string().max(255)).max(20).optional(), subject: z.string().max(300).optional(), body: z.string().max(60_000).optional() })
+    .parse(await c.req.json());
+  try {
+    await decideDraft(c.req.param("id"), body.action, body);
+    return c.json(mailState());
+  } catch (e) {
+    return mailFail(c, e);
+  }
 });
 
 // Import from Grok Bot (botImport.ts): the prompt to paste into each bot, a preview of what came back, then create

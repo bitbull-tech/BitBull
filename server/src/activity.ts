@@ -9,7 +9,7 @@ import { config } from "./config.js";
  * survives restarts. Secrets are redacted before anything is stored.
  */
 export type Level = "debug" | "info" | "warn" | "error";
-export type Source = "server" | "config" | "saygm" | "agent" | "tool" | "subagent" | "upload" | "ditto" | "opencode" | "claude" | "integration" | "skills" | "storage" | "network" | "swarm" | "compat" | "schedule" | "telegram" | "cathedral";
+export type Source = "server" | "config" | "saygm" | "agent" | "tool" | "subagent" | "upload" | "ditto" | "opencode" | "claude" | "integration" | "skills" | "storage" | "network" | "swarm" | "compat" | "schedule" | "telegram" | "cathedral" | "mail";
 
 export interface ActivityEvent {
   id: number;
@@ -58,11 +58,17 @@ const secrets = () =>
     config.storage.accessKey,
     config.storage.secretKey,
     config.storage.encryptionKey,
+    ...extraSecrets.flatMap((f) => f()),
   ]
     // same floor as the sandbox guard plugin (bitbull-guard.js), and longest first: if one secret
     // contains another, replacing the short one first would leave the long one half-visible
     .filter((s) => s && s.length >= 8)
     .sort((a, b) => b.length - a.length);
+/** Secrets that live outside config (mailbox passwords, mail.ts): redacted like the rest. */
+const extraSecrets: Array<() => string[]> = [];
+export function addSecretSource(f: () => string[]) {
+  extraSecrets.push(f);
+}
 export const redact = (s: string) => secrets().reduce((acc, k) => acc.split(k).join("[REDACTED]"), s);
 
 const buf: ActivityEvent[] = [];

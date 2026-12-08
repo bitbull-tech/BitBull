@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, type BotDog, type BotMeta, type ImportedBot, type Project } from './api'
+import { api, type BotDog, type BotMeta, type ImportedBot, type MailState, type Project } from './api'
 import { IconCheck, IconCopy, IconPlus, IconTrash, IconX } from './icons'
 import { PROJECT_COLORS } from './ProjectDialog'
 import hannibalFull from './assets/bots/hannibal.webp'
@@ -103,6 +103,8 @@ export function BotDialog({
   onSaved,
   onDeleted,
   onProjectSettings,
+  mail,
+  onOpenMail,
 }: {
   /** null = a new bot */
   project: Project | null
@@ -111,6 +113,9 @@ export function BotDialog({
   onDeleted: (id: string) => void
   /** integrations, memory and the rest live in the project's own settings */
   onProjectSettings?: (p: Project) => void
+  /** the mailboxes BitBull holds, to tick for this bot */
+  mail?: MailState | null
+  onOpenMail?: () => void
 }) {
   const [name, setName] = useState(project?.name ?? '')
   const [title, setTitle] = useState(project?.bot?.title ?? '')
@@ -119,6 +124,8 @@ export function BotDialog({
   const [instructions, setInstructions] = useState(project?.instructions ?? '')
   const [web, setWeb] = useState<boolean | null>(project?.bot ? project.bot.web : null)
   const [shell, setShell] = useState(project?.bot?.shell ?? false)
+  const [boxes, setBoxes] = useState<string[]>(project?.bot?.mail ?? [])
+  const hasMail = boxes.length > 0
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -135,7 +142,7 @@ export function BotDialog({
     setError(null)
     try {
       // dog and web left alone on a new bot = BitBull's casting for that name
-      const meta: Partial<BotMeta> = { title: title.trim(), shell, ...(dog ? { dog } : {}), ...(web !== null ? { web } : {}) }
+      const meta: Partial<BotMeta> = { title: title.trim(), shell: shell && !hasMail, mail: boxes, ...(dog ? { dog } : {}), ...(hasMail ? { web: false } : web !== null ? { web } : {}) }
       if (project) {
         await api.updateProject(project.id, { name: name.trim(), description, instructions })
         const r = await api.setBot(project.id, meta)
@@ -194,15 +201,30 @@ export function BotDialog({
           </label>
           <div className="field">
             <span>What it may use</span>
-            <label className="int-row">
-              <input type="checkbox" checked={web ?? false} onChange={(e) => setWeb(e.target.checked)} />
+            {(mail?.accounts ?? []).map((a) => (
+              <label key={a.id} className="int-row">
+                <input type="checkbox" checked={boxes.includes(a.id)} onChange={() => setBoxes((b) => (b.includes(a.id) ? b.filter((x) => x !== a.id) : [...b, a.id]))} />
+                <div>
+                  <b>Mail: {a.label}</b>
+                  <small>{a.address}. Read, and draft for your approval. It can’t send, delete, move or mark anything.</small>
+                </div>
+              </label>
+            ))}
+            {onOpenMail && (
+              <button type="button" className="link small bot-more" onClick={onOpenMail}>
+                {mail?.accounts.length ? 'Manage mailboxes…' : 'Add a mailbox for bots to read…'}
+              </button>
+            )}
+            {hasMail && <small className="pound-warn">A bot that reads mail gets nothing else: no web, no shell, no memory and no connected services. Mail is private and written by strangers, so it is given no way to carry any of it out.</small>}
+            <label className={`int-row ${hasMail ? 'off' : ''}`}>
+              <input type="checkbox" disabled={hasMail} checked={!hasMail && (web ?? false)} onChange={(e) => setWeb(e.target.checked)} />
               <div>
                 <b>The web</b>
                 <small>Read pages and search, through BitBull’s allowlist. A site that isn’t on it still needs your approval; wallets, brokers and banks never get it.{web === null ? ' Left alone, BitBull decides from the bot’s name: on for research jobs, off for the rest.' : ''}</small>
               </div>
             </label>
-            <label className="int-row">
-              <input type="checkbox" checked={shell} onChange={(e) => setShell(e.target.checked)} />
+            <label className={`int-row ${hasMail ? 'off' : ''}`}>
+              <input type="checkbox" disabled={hasMail} checked={!hasMail && shell} onChange={(e) => setShell(e.target.checked)} />
               <div>
                 <b>A shell in the sandbox</b>
                 <small>Run commands and scripts inside the sandbox. Most bots don’t need it; leave it off for any bot that reads mail or other people’s messages.</small>
@@ -409,7 +431,7 @@ export function BotImportDialog({ onClose, onImported }: { onClose: () => void; 
 }
 
 /** The main area in Bots mode when no bot is open: the roster, and how to get one. */
-export function BotsHome({ bots, onOpen, onNew, onImport, onEdit }: { bots: Project[]; onOpen: (p: Project) => void; onNew: () => void; onImport: () => void; onEdit: (p: Project) => void }) {
+export function BotsHome({ bots, onOpen, onNew, onImport, onEdit, onMail, drafts }: { bots: Project[]; onOpen: (p: Project) => void; onNew: () => void; onImport: () => void; onEdit: (p: Project) => void; onMail: () => void; drafts: number }) {
   return (
     <div className="bots-home">
       <div className="bots-home-head">
@@ -418,6 +440,9 @@ export function BotsHome({ bots, onOpen, onNew, onImport, onEdit }: { bots: Proj
           <p className="muted">Standing agents with one job each. They work while BitBull is running on this PC.</p>
         </div>
         <span className="grow" />
+        <button className="btn" onClick={onMail} title="Mailboxes for bots, and the drafts they have written for you">
+          Mail{drafts > 0 && <span className="mail-badge">{drafts}</span>}
+        </button>
         <button className="btn" onClick={onImport}>Import from Grok Bot</button>
         <button className="btn primary" onClick={onNew}><IconPlus size={15} /> New bot</button>
       </div>
@@ -432,6 +457,7 @@ export function BotsHome({ bots, onOpen, onNew, onImport, onEdit }: { bots: Proj
                   <b>{p.name}</b>
                   <small>{p.bot?.title && p.bot.title !== p.name ? p.bot.title : p.description || 'No job title yet'}</small>
                   <span className="bots-tile-tags">
+                    {!!p.bot?.mail.length && <span className="pill ok">mail</span>}
                     <span className={`pill ${p.bot?.web ? '' : 'muted-pill'}`}>{p.bot?.web ? 'web' : 'no web'}</span>
                     <span className={`pill ${p.bot?.shell ? 'bad' : 'muted-pill'}`}>{p.bot?.shell ? 'shell' : 'no shell'}</span>
                     <button className="link small bots-tile-edit" onClick={(e) => (e.stopPropagation(), onEdit(p))}>Settings</button>

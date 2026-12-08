@@ -44,7 +44,29 @@ export interface BotMeta {
   shell: boolean
   /** may read pages and search, through the allowlist */
   web: boolean
+  /** mailboxes it may read and draft for; with any, web and shell are off */
+  mail: string[]
   source?: 'grok'
+}
+/** Mail for bots (server/src/mail.ts) */
+export interface MailDraft {
+  id: string
+  account: string
+  bot: string
+  to: string[]
+  cc: string[]
+  subject: string
+  body: string
+  why: string
+  reply?: { from: string; subject: string }
+  status: 'pending' | 'saved' | 'declined'
+  createdAt: number
+}
+export interface MailState {
+  vault: 'locked' | 'unlocked'
+  providers: { id: string; label: string; host: string; help: string }[]
+  accounts: { id: string; label: string; address: string; provider: string; host: string; hasPassword: boolean; lastOkAt?: number; lastError?: string; bots: string[] }[]
+  drafts: MailDraft[]
 }
 /** One bot read out of a pasted Grok Bot export (server/src/botImport.ts), before anything is created */
 export interface ImportedBot {
@@ -757,6 +779,12 @@ export const api = {
   createBot: (b: { name: string; description?: string; instructions?: string; color?: string } & Partial<BotMeta>) =>
     req<{ project: Project }>('/api/bots', { method: 'POST', body: JSON.stringify(b) }),
   setBot: (id: string, b: Partial<BotMeta>) => req<{ project: Project }>(`/api/projects/${id}/bot`, { method: 'PUT', body: JSON.stringify(b) }),
+  mail: () => req<MailState>('/api/mail'),
+  mailAdd: (v: { provider: string; address: string; password: string; host?: string; label?: string }) => req<MailState>('/api/mail/accounts', { method: 'POST', body: JSON.stringify(v) }),
+  mailRemove: (id: string) => req<MailState>(`/api/mail/accounts/${id}`, { method: 'DELETE' }),
+  mailTest: (id: string) => req<{ ok: boolean; text: string; state: MailState }>(`/api/mail/accounts/${id}/test`, { method: 'POST' }),
+  mailDraft: (id: string, action: 'save' | 'decline', edit?: { to?: string[]; subject?: string; body?: string }) =>
+    req<MailState>(`/api/mail/drafts/${id}`, { method: 'POST', body: JSON.stringify({ action, ...(edit ?? {}) }) }),
   botImportPrompt: () => req<{ prompt: string }>('/api/bots/import'),
   botImportPreview: (text: string, tz: string) =>
     req<{ bots: ImportedBot[]; problems: string[] }>('/api/bots/import/preview', { method: 'POST', body: JSON.stringify({ text, tz }) }),

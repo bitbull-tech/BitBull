@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { api, clearToken, getToken, setToken, Unauthorized, type AppConfig, type EngineId, type Model, type Project, type Session, type Status, type Swarm } from './api'
+import { api, clearToken, getToken, setToken, Unauthorized, type AppConfig, type EngineId, type Model, type Project, type Session, type Status, type Swarm, type MailState } from './api'
 import { getBrand } from './brand'
 import { BrandMark } from './BrandMark'
 import { Chat } from './Chat'
@@ -9,6 +9,7 @@ import { onThisPc, vaultKeyFromThisPc } from './linkHelper'
 import { IconChevronRight, IconBranch, IconFolder, IconFolderMove, IconMenu, IconMoon, IconMore, IconPencil, IconPlus, IconSearch, IconSettings, IconSun, IconTrash, IconX, IconChip, IconArchive, IconUnarchive, IconCheck, IconHelp, IconClock, IconBars } from './icons'
 import { ProjectDialog } from './ProjectDialog'
 import { BotDialog, BotImportDialog, BotsHome, dogOf, ModeSwitch, type Mode } from './Bots'
+import { MailDialog } from './Mail'
 import { PoundDialog, POUND_ROLES } from './Pound'
 import { FilesDialog } from './FilesDialog'
 import { HelpDialog, showHelpPage } from './HelpDialog'
@@ -321,6 +322,17 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
   })
   const [botDialog, setBotDialog] = useState<Project | 'new' | null>(null)
   const [botImport, setBotImport] = useState(false)
+  const [mailOpen, setMailOpen] = useState(false)
+  const [mail, setMail] = useState<MailState | null>(null)
+  // drafts bots have written arrive while you are elsewhere: look now and then while on the Bots side
+  useEffect(() => {
+    if (mode !== 'bots') return
+    const load = () => void api.mail().then(setMail).catch(() => {})
+    load()
+    const t = setInterval(load, 30_000)
+    return () => clearInterval(t)
+  }, [mode])
+  const draftsWaiting = mail?.drafts.filter((d) => d.status === 'pending').length ?? 0
   // the BitBull Pound of a project (Pound.tsx); 'mixed' = just created as a BitBull Pound project
   const [poundFor, setPoundFor] = useState<{ project: Project; startWith?: 'mixed' } | null>(null)
   // Files dialog: a project, or 'general' for the workspace of unfiled chats
@@ -836,6 +848,9 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
             <>
               <div className="section-head">
                 <span>Bots</span>
+                <button className="link small" title="Mailboxes for bots, and drafts waiting for you" onClick={() => setMailOpen(true)}>
+                  Mail{draftsWaiting > 0 ? ` (${draftsWaiting})` : ''}
+                </button>
                 <button className="link small" title="Bring your bots across from Grok Bot" onClick={() => setBotImport(true)}>
                   Import
                 </button>
@@ -1084,7 +1099,7 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
         </header>
         <div className="chat-row">
           {mode === 'bots' && !active && !currentProject?.bot && (
-            <BotsHome bots={botProjects} onOpen={(p) => newChat(p.id)} onNew={() => setBotDialog('new')} onImport={() => setBotImport(true)} onEdit={(p) => setBotDialog(p)} />
+            <BotsHome bots={botProjects} onOpen={(p) => newChat(p.id)} onNew={() => setBotDialog('new')} onImport={() => setBotImport(true)} onEdit={(p) => setBotDialog(p)} onMail={() => setMailOpen(true)} drafts={draftsWaiting} />
           )}
           <Chat
             key={viewKey}
@@ -1331,6 +1346,8 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
           project={botDialog === 'new' ? null : botDialog}
           onClose={() => setBotDialog(null)}
           onProjectSettings={(p) => (setBotDialog(null), setProjectDialog(p))}
+          mail={mail}
+          onOpenMail={() => setMailOpen(true)}
           onSaved={(p, isNew) => {
             setBotDialog(null)
             void refreshProjects()
@@ -1344,6 +1361,7 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
           }}
         />
       )}
+      {mailOpen && <MailDialog state={mail} onState={setMail} onClose={() => setMailOpen(false)} />}
       {botImport && (
         <BotImportDialog
           onClose={() => setBotImport(false)}

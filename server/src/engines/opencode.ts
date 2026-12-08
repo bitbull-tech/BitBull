@@ -441,7 +441,7 @@ function channel<T>() {
  * The per-prompt tools map. question needs an interactive answer this UI can't give yet;
  * integrations are off unless the project enables them.
  */
-export function promptTools(o: { plan?: boolean; reviewSandbox?: boolean; noDelegate?: boolean; bot?: { shell: boolean; web: boolean }; enabledMcp: string[]; integrationIds: string[]; routerMcp: string[] }): Record<string, boolean> {
+export function promptTools(o: { plan?: boolean; reviewSandbox?: boolean; noDelegate?: boolean; bot?: { shell: boolean; web: boolean; mail?: boolean }; enabledMcp: string[]; integrationIds: string[]; routerMcp: string[] }): Record<string, boolean> {
   const enabled = new Set(o.enabledMcp);
   return {
     question: false,
@@ -478,8 +478,26 @@ export function promptTools(o: { plan?: boolean; reviewSandbox?: boolean; noDele
           bitbull_pound_wait: false,
           ...(o.bot.shell ? {} : { bash: false }),
           ...(o.bot.web ? {} : { webfetch: false, websearch: false, codesearch: false, bitbull_request_network_access: false }),
+          // A bot with a mailbox: the mail tools and its own files, nothing else. Not memory (what a
+          // stranger's mail says must not become something every later chat trusts), not a connected
+          // service or a linked folder's changes (each is a way to carry mail out).
+          ...(o.bot.mail
+            ? {
+                bash: false,
+                webfetch: false,
+                websearch: false,
+                codesearch: false,
+                "ditto_*": false,
+                bitbull_request_network_access: false,
+                bitbull_propose_folder_changes: false,
+                bitbull_ditto_review: false,
+                ...Object.fromEntries([...o.integrationIds, ...o.routerMcp].map((n) => [`${n}_*`, false])),
+              }
+            : {}),
         }
       : {}),
+    // The mail tools exist only for a bot that was given a mailbox (mail.ts checks again, per call).
+    ...(o.bot?.mail ? {} : { "bitbull_mail_*": false }),
   };
 }
 

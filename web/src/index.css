@@ -1803,3 +1803,15 @@ kbd { font-family: var(--mono); font-size: 11.5px; padding: 1px 6px; border: 1px
   .bot-top { grid-template-columns: 1fr; }
   .bot-full { width: 100%; height: 150px; }
 }
+/* Mail for bots (Mail.tsx) */
+.mail-acct { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
+.mail-acct-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mail-acct-who small { color: var(--muted); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.mail-acct-who small.pound-ok { color: var(--ok); }
+.mail-acct-who small.pound-warn { color: var(--warn); }
+.mail-add { align-self: flex-start; }
+.mail-form { display: flex; flex-direction: column; gap: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); padding: 12px; }
+.mail-draft-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
+.mail-draft-meta small { font-size: 12px; }
+.mail-done summary { cursor: pointer; font-size: 12.5px; color: var(--text-2); margin: 4px 0; }
+.mail-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; margin-left: 6px; padding: 0 5px; border-radius: 99px; background: var(--accent); color: var(--accent-ink, #1a1400); font-size: 11px; font-weight: 700; }
