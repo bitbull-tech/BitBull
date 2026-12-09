@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,8 +20,17 @@ process.env.SAYGM_API_KEY = "test";
 process.env.BITBULL_SANDBOX = "docker"; // shell on, as in the container: read agents must still get none
 const { buildConfig } = await import("./engines/opencode.js");
 
+/**
+ * The config goes to OpenCode without BitBull's guard plugin. With a plugin in it, a first start
+ * in a fresh home sets up the plugin's dependencies from the network before it answers, which on
+ * a CI runner took over a minute and failed this test with a timeout (Dec 2026). The plugin plays
+ * no part in the question asked here: it only blanks environment variables for the shell and
+ * redacts tool output, and the test below holds it to that.
+ */
+const PLUGIN = path.join(here, "..", "..", "agent", "opencode-plugin", "bitbull-guard.js");
+
 function resolved(agent: string) {
-  const cfg = buildConfig([{ id: "claude-sonnet-4-5", name: "Sonnet", family: "claude", api: "anthropic" } as never]);
+  const { plugin: _plugin, ...cfg } = buildConfig([{ id: "claude-sonnet-4-5", name: "Sonnet", family: "claude", api: "anthropic" } as never]) as Record<string, unknown>;
   const out = execFileSync(bin, ["debug", "agent", agent], {
     cwd: dir,
     env: { ...process.env, OPENCODE_CONFIG_CONTENT: JSON.stringify(cfg), HOME: dir, XDG_CONFIG_HOME: path.join(dir, "cfg"), XDG_DATA_HOME: path.join(dir, "share") },
@@ -59,4 +68,11 @@ test("OpenCode resolves read-only agents with no shell, edits or delegation", { 
 test("OpenCode gives write agents a shell inside the sandbox", { skip: !available && "opencode binary not available" }, () => {
   const a = resolved("worker");
   assert.equal(last(a, "bash"), "allow");
+});
+
+test("the guard plugin can't change what an agent is allowed: it has no config or permission hook", () => {
+  const src = readFileSync(PLUGIN, "utf8");
+  const hooks = [...src.matchAll(/^\s*"?([a-z]+(?:\.[a-z]+)*)"?\s*:\s*async\s*\(/gm)].map((m) => m[1]).sort();
+  assert.deepEqual(hooks, ["shell.env", "tool.execute.after"], "a new hook here means the agents test above must hand OpenCode the plugin again");
+  assert.ok(!/\bconfig\s*[:(]\s*async|\bpermission\.ask\b|\bauth\s*:/.test(src));
 });
