@@ -61,12 +61,12 @@ export type Mode = 'bitbull' | 'bots'
 /** Top left: BitBull the coder and productivity agent on one side, the owner's bots on the other. */
 export function ModeSwitch({ mode, onChange, bots }: { mode: Mode; onChange: (m: Mode) => void; bots: number }) {
   return (
-    <div className="mode-switch" role="tablist" aria-label="BitBull or Bots">
+    <div className="mode-switch" role="tablist" aria-label="BitBull or BitBull Bots">
       <button role="tab" aria-selected={mode === 'bitbull'} className={mode === 'bitbull' ? 'on' : ''} onClick={() => onChange('bitbull')} title="BitBull: the coder and productivity agent, with your projects and chats">
         BitBull
       </button>
-      <button role="tab" aria-selected={mode === 'bots'} className={mode === 'bots' ? 'on' : ''} onClick={() => onChange('bots')} title="Bots: your standing agents, one job each">
-        Bots{bots > 0 && <span className="mode-count">{bots}</span>}
+      <button role="tab" aria-selected={mode === 'bots'} className={mode === 'bots' ? 'on' : ''} onClick={() => onChange('bots')} title="Your Personal Pound of BitBull Agents ready to serve">
+        BitBull Bots{bots > 0 && <span className="mode-count">{bots}</span>}
       </button>
     </div>
   )
@@ -126,6 +126,7 @@ export function BotDialog({
   const [shell, setShell] = useState(project?.bot?.shell ?? false)
   const [boxes, setBoxes] = useState<string[]>(project?.bot?.mail ?? [])
   const hasMail = boxes.length > 0
+  const chief = !!project?.bot?.chief
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -199,7 +200,12 @@ export function BotDialog({
             <span>Instructions</span>
             <textarea rows={6} value={instructions} onChange={(e) => setInstructions(e.target.value)} placeholder="Its job, how you like it done, what to report and when. BitBull’s rules for bots apply on top of whatever is written here." />
           </label>
-          <div className="field">
+          {chief && (
+            <p className="pound-lede">
+              The Alpha Dog is who you talk to first, here and on Telegram. It hands jobs to the other bots, can make new ones, and reads their reports. Because it reads everything they bring back, it has nothing of its own to reach out with: no web, no shell, no mailbox, no connected services. That can’t be changed.
+            </p>
+          )}
+          <div className="field" hidden={chief}>
             <span>What it may use</span>
             {(mail?.accounts ?? []).map((a) => (
               <label key={a.id} className="int-row">
@@ -235,14 +241,14 @@ export function BotDialog({
             <span>Always, for every bot</span>
             <BotGuardrails />
           </div>
-          {project && onProjectSettings && (
+          {project && onProjectSettings && !chief && (
             <button type="button" className="link small bot-more" onClick={() => onProjectSettings(project)}>
               Integrations, memory and colour for this bot…
             </button>
           )}
           {error && <p className="error">{error}</p>}
           <div className="form-actions">
-            {project && (
+            {project && !chief && (
               <button
                 type="button"
                 className="btn danger"
@@ -436,8 +442,8 @@ export function BotsHome({ bots, onOpen, onNew, onImport, onEdit, onMail, drafts
     <div className="bots-home">
       <div className="bots-home-head">
         <div>
-          <h1>Bots</h1>
-          <p className="muted">Standing agents with one job each. They work while BitBull is running on this PC.</p>
+          <h1>BitBull Bots</h1>
+          <p className="muted">Your personal pound of BitBull agents, one job each. They work while BitBull is running on this PC.</p>
         </div>
         <span className="grow" />
         <button className="btn" onClick={onMail} title="Mailboxes for bots, and the drafts they have written for you">
@@ -446,9 +452,28 @@ export function BotsHome({ bots, onOpen, onNew, onImport, onEdit, onMail, drafts
         <button className="btn" onClick={onImport}>Import from Grok Bot</button>
         <button className="btn primary" onClick={onNew}><IconPlus size={15} /> New bot</button>
       </div>
-      {bots.length ? (
+      {(() => {
+        const alpha = bots.find((p) => p.bot?.chief)
+        if (!alpha) return null
+        const d = dogOf(alpha.bot?.dog)
+        return (
+          <div className="bots-alpha" role="button" tabIndex={0} onClick={() => onOpen(alpha)} onKeyDown={(e) => e.key === 'Enter' && onOpen(alpha)}>
+            <img src={d.full} alt="" draggable={false} />
+            <div className="bots-alpha-text">
+              <span className="bots-alpha-tag">Alpha Dog</span>
+              <b>{alpha.name}</b>
+              <small>Start here. Tell it what you need: it hands the job to the right bot, can make a new one, and will walk you through bringing yours across from Grok Bot. It is also who answers on Telegram.</small>
+            </div>
+            <span className="bots-alpha-actions">
+              <button className="btn primary" onClick={(e) => (e.stopPropagation(), onOpen(alpha))}>Talk to the Alpha Dog</button>
+              <button className="link small" onClick={(e) => (e.stopPropagation(), onEdit(alpha))}>Settings</button>
+            </span>
+          </div>
+        )
+      })()}
+      {bots.filter((p) => !p.bot?.chief).length ? (
         <div className="bots-grid">
-          {bots.map((p) => {
+          {bots.filter((p) => !p.bot?.chief).map((p) => {
             const d = dogOf(p.bot?.dog)
             return (
               <div key={p.id} className="bots-tile" role="button" tabIndex={0} onClick={() => onOpen(p)} onKeyDown={(e) => e.key === 'Enter' && onOpen(p)}>
@@ -469,10 +494,10 @@ export function BotsHome({ bots, onOpen, onNew, onImport, onEdit, onMail, drafts
         </div>
       ) : (
         <div className="bots-empty">
-          <img src={dogOf('hannibal').full} alt="" draggable={false} />
+          <img src={dogOf('folded').full} alt="" draggable={false} />
           <div>
-            <b>No bots yet</b>
-            <p className="muted">Bring your bots across from Grok Bot, or make one from scratch.</p>
+            <b>No other bots yet</b>
+            <p className="muted">Bring yours across from Grok Bot, make one from scratch, or ask the Alpha Dog to make one.</p>
           </div>
         </div>
       )}

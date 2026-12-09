@@ -615,7 +615,8 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
   }, [sessions, projects, filter, hits])
 
   const liveProjects = projects.filter((p) => !p.archived_at)
-  const botProjects = liveProjects.filter((p) => p.bot)
+  // the Alpha Dog first, then by name
+  const botProjects = liveProjects.filter((p) => p.bot).sort((a, b) => Number(!!b.bot?.chief) - Number(!!a.bot?.chief))
   const plainProjects = liveProjects.filter((p) => !p.bot)
   const setMode = (m: Mode) => {
     setModeState(m)
@@ -660,6 +661,7 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
                   <IconChevronRight size={13} className={`chev ${open ? 'open' : ''}`} />
                   {p.bot ? <img className="bot-row-dog" src={dogOf(p.bot.dog).head} width={22} height={22} alt="" draggable={false} /> : <span className={`pdot pc-${p.color}`} />}
                   <span className="title">{p.name}</span>
+                  {p.bot?.chief && <span className="alpha-tag" title="The Alpha Dog: your first contact, here and on Telegram. It hands jobs to the other bots.">Alpha</span>}
                   {p.dittoSync && (
                     <span className="ditto-sync" title={`Ditto sync enabled${p.dittoSyncedAt ? ` · last sync ${new Date(p.dittoSyncedAt).toLocaleString()}` : ''}`}>
                       ◆
@@ -847,7 +849,7 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
           {mode === 'bots' && (
             <>
               <div className="section-head">
-                <span>Bots</span>
+                <span>BitBull Bots</span>
                 <button className="link small" title="Mailboxes for bots, and drafts waiting for you" onClick={() => setMailOpen(true)}>
                   Mail{draftsWaiting > 0 ? ` (${draftsWaiting})` : ''}
                 </button>

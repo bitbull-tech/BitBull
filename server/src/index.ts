@@ -58,6 +58,7 @@ import { FOCUS, getSwarm, listSwarms, loadRuns, publicSwarm, resumeSwarm, startS
 import { alphaModel, jobsFor, poundFor, ROLE_INFO, ROLES, setPound } from "./pound.js";
 import { botFor, castFor, dogsTaken, DOGS, isBot, setBot, unsetBot } from "./bots.js";
 import { createImported, EXPORT_PROMPT, parseExport } from "./botImport.js";
+import { ensureChief } from "./botTeam.js";
 import { addAccount, decideDraft, MailError, mailHostOpen, mailState, removeAccount, testAccount } from "./mail.js";
 import { benchState, startBench } from "./houndBench.js";
 import { disconnect as saygmDisconnect, finishConnect as saygmFinish, SAYGM_CALLBACK, saygmConnectState, startConnect as saygmConnect } from "./saygmConnect.js";
@@ -755,7 +756,15 @@ const ProjectSchema = z.object({
 const projectOut = (p: ReturnType<typeof projects.get>) =>
   p && { ...p, integrations: projects.integrations(p), workspace: workspaceFor(p), dittoSync: !!p.ditto_sync, dittoSyncedAt: p.ditto_synced_at ?? null, bot: botFor(p.id) };
 
-app.get("/api/projects", (c) => c.json({ projects: projects.list().map(projectOut) }));
+app.get("/api/projects", (c) => {
+  // there is always an Alpha Dog on the Bots side (botTeam.ts)
+  try {
+    ensureChief();
+  } catch (e) {
+    console.warn("[bots]", e instanceof Error ? e.message : e);
+  }
+  return c.json({ projects: projects.list().map(projectOut) });
+});
 
 app.post("/api/projects", async (c) => {
   const body = ProjectSchema.parse(await c.req.json());
@@ -811,6 +820,7 @@ app.post("/api/projects/:id/ditto-sync", async (c) => {
 
 /** Deletes the project record only: its chats become unfiled and its workspace folder stays on disk. */
 // ---------- bots (bots.ts): a project with a job, a dog and limits ----------
+// (chief is never set from here: the Alpha Dog is made by BitBull, and setBot keeps the flag it has)
 const BotSchema = z.object({ title: z.string().max(80).optional(), dog: z.enum(DOGS).optional(), shell: z.boolean().optional(), web: z.boolean().optional(), mail: z.array(z.string().max(40)).max(12).optional() });
 
 app.post("/api/bots", async (c) => {
@@ -832,6 +842,7 @@ app.put("/api/projects/:id/bot", async (c) => {
   if (!p) return c.json({ error: "not found" }, 404);
   const raw = await c.req.json();
   if (raw && raw.bot === null) {
+    if (botFor(p.id)?.chief) return c.json({ error: "The Alpha Dog stays a bot: it is who the others report to." }, 400);
     unsetBot(p.id);
     record({ level: "info", source: "config", message: `${p.name} is an ordinary project again (was a bot)` });
     return c.json({ project: projectOut(p) });
@@ -908,6 +919,7 @@ app.post("/api/bots/import", async (c) => {
 });
 
 app.delete("/api/projects/:id", (c) => {
+  if (botFor(c.req.param("id"))?.chief) return c.json({ error: "The Alpha Dog can't be deleted: it is who the other bots report to. You can rewrite its instructions instead." }, 400);
   projects.delete(c.req.param("id"));
   writeGates();
   return c.json({ ok: true });

@@ -67,7 +67,7 @@ container, and `/mcp/bitbull` only the engines (a token minted at startup).
 | `GET/POST` | `/api/skills`, `/api/skills/sync` | List / re-sync + back up skills to Ditto |
 | `GET` | `/api/brand` | Name, logos and colour overrides (public) |
 | `GET` | `/api/brand/asset/:file` | An image from the `brand/` folder (public) |
-| `PUT` | `/api/appearance` | Save the background and sidebar colours (Settings → Appearance) into `brand.json` |
+| `PUT` | `/api/appearance` | Save the background, sidebar and accent colours (Settings → Appearance) into `brand.json` |
 | `POST` | `/api/captures` | A page sent by the BitBull browser extension (screenshot, text, outline…; up to 16 MB) |
 | `GET` | `/api/captures/next` | The next captured page waiting for the open chat |
 | `GET` | `/api/links` | Read-only linked folders (name, path, entries, readOnly, noExec); listed only, never changed |

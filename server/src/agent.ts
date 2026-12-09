@@ -1,6 +1,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { poundGuide, setPoundDeps } from "./pound.js";
 import { botGuide, botLimits } from "./bots.js";
+import { teamGuide } from "./botTeam.js";
 import { withheldEnv } from "./projectGates.js";
 import { config, shellAllowed, type EngineId } from "./config.js";
 import { messages, projects, sessions, workspaceFor, type ProjectRow, type SessionRow } from "./db.js";
@@ -68,6 +69,8 @@ function systemPrompt(project: ProjectRow | null | undefined, engine: EngineId, 
     // a bot's standing rules come last, so nothing in its project's own instructions sits below them
     const bot = botGuide(project.id);
     if (bot) parts.push(bot);
+    const team = teamGuide(project.id);
+    if (team) parts.push(team);
   }
   return parts.join("\n");
 }

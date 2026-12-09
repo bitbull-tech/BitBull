@@ -32,11 +32,12 @@ export interface Brand {
   icon: string | null
   mark: string
   tokens: { light: Partial<Record<BrandToken, string>>; dark: Partial<Record<BrandToken, string>> }
-  /** Background and sidebar picked in Settings → Appearance (#rrggbb); the rest is derived below */
+  /** Background, sidebar and accents picked in Settings → Appearance (#rrggbb); the rest is derived below */
   scheme: Scheme
 }
 
-export type SchemePart = { bg?: string; side?: string }
+/** accent: the colour of buttons, links and highlights; accent2: the second colour (the sidebar's button, gradients) */
+export type SchemePart = { bg?: string; side?: string; accent?: string; accent2?: string }
 export type Scheme = { light: SchemePart; dark: SchemePart }
 
 export const defaultBrand: Brand = {
@@ -89,7 +90,16 @@ export const wantsLightText = (hex: string) => 1.05 / (luminance(hex) + 0.05) >=
  * One picked background becomes the whole main-area palette: panels, lines and ink are worked out
  * from it, light ink on a dark colour and dark ink on a light one, whichever theme it is set for.
  */
-function bgTokens(bg: string): Partial<Record<BrandToken, string>> {
+function bgTokens(bg: string, cool = false): Partial<Record<BrandToken, string>> {
+  // With an accent picked the ink is a neutral grey; without one it stays the classic warm ink.
+  const ink = cool
+    ? wantsLightText(bg)
+      ? { text: '#f1f3f7', 'text-2': '#cdd2dc', muted: '#8b92a0', 'user-text': '#f1f3f7' }
+      : { text: '#171a21', 'text-2': '#3f4551', muted: '#6c7380', 'user-text': '#171a21' }
+    : {}
+  return { ...bgBase(bg), ...ink }
+}
+function bgBase(bg: string): Partial<Record<BrandToken, string>> {
   if (wantsLightText(bg))
     return {
       bg,
@@ -122,7 +132,16 @@ function bgTokens(bg: string): Partial<Record<BrandToken, string>> {
 }
 
 /** The sidebar from one colour: its raised surface, text and accent chosen to read on it. */
-function sideTokens(side: string): Partial<Record<BrandToken, string>> {
+function sideTokens(side: string, cool = false): Partial<Record<BrandToken, string>> {
+  const light = wantsLightText(side)
+  const ink = cool
+    ? light
+      ? { 'side-text': '#f1f3f7', 'side-text-2': '#c9cfda', 'side-muted': '#8b92a0' }
+      : { 'side-text': '#171a21', 'side-text-2': '#3f4551', 'side-muted': '#667080' }
+    : {}
+  return { ...sideBase(side), ...ink }
+}
+function sideBase(side: string): Partial<Record<BrandToken, string>> {
   const light = wantsLightText(side)
   return {
     side,
@@ -137,16 +156,100 @@ function sideTokens(side: string): Partial<Record<BrandToken, string>> {
   }
 }
 
-export function schemeTokens(part: SchemePart): Partial<Record<BrandToken, string>> {
+const contrast = (a: string, b: string) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+  return (hi + 0.05) / (lo + 0.05)
+}
+/**
+ * A picked colour made readable on a surface: used as it is when it already stands out (a pastel on
+ * a dark surface), otherwise deepened (on a light surface) or lifted (on a dark one) until it does.
+ * The accent is both a button's fill and a link's ink, so it has to read as text.
+ */
+export function readableOn(colour: string, surface: string, min = 4.5): string {
+  if (contrast(colour, surface) >= min) return colour
+  // Same hue, a step darker (or lighter) at a time. Mixing with black instead turns a pastel muddy:
+  // a rose goes brown. Saturation is held a little under full so the result stays soft.
+  const [h, s, l] = toHsl(colour)
+  const up = wantsLightText(surface)
+  let out = colour
+  for (let step = 1; step <= 40 && contrast(out, surface) < min; step++) out = fromHsl(h, Math.min(s, 0.72), up ? Math.min(0.97, l + step * 0.02) : Math.max(0.05, l - step * 0.02))
+  return out
+}
+function toHsl(hex: string): [number, number, number] {
+  const [r, g, b] = rgb(hex).map((v) => v / 255)
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  const l = (max + min) / 2
+  const d = max - min
+  if (!d) return [0, 0, l]
+  const s = d / (1 - Math.abs(2 * l - 1))
+  const h = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4
+  return [h * 60, s, l]
+}
+function fromHsl(h: number, s: number, l: number): string {
+  const c = (1 - Math.abs(2 * l - 1)) * s
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1))
+  const m = l - c / 2
+  const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x]
+  return toHex([r, g, b].map((v) => (v + m) * 255))
+}
+const alpha = (hex: string, a: number) => `rgb(${rgb(hex).join(' ')} / ${a})`
+const inkOn = (hex: string) => (wantsLightText(hex) ? '#ffffff' : '#141821')
+
+/** Built-in surfaces, for when an accent is picked without a background or sidebar of its own. */
+const BASE = { light: { bg: '#faf7ef', side: '#16150f' }, dark: { bg: '#0d0d0b', side: '#0a0a09' } } as const
+
+/** The accent colours' share of the palette, worked out against the surfaces they sit on. */
+function accentTokens(part: SchemePart, mode: 'light' | 'dark'): Partial<Record<BrandToken, string>> {
+  const ok = (v?: string): v is string => !!v && HEX.test(v)
+  if (!ok(part.accent) && !ok(part.accent2)) return {}
+  const bg = ok(part.bg) ? part.bg : BASE[mode].bg
+  const side = ok(part.side) ? part.side : BASE[mode].side
+  const out: Partial<Record<BrandToken, string>> = {}
+  if (ok(part.accent)) {
+    const a = readableOn(part.accent, bg)
+    out.accent = a
+    out['accent-text'] = inkOn(a)
+    out['accent-soft'] = alpha(part.accent, wantsLightText(bg) ? 0.16 : 0.22)
+    out['bg-tint-1'] = alpha(part.accent, wantsLightText(bg) ? 0.08 : 0.16)
+    out.user = mix(bg, part.accent, wantsLightText(bg) ? 0.14 : 0.3)
+  }
+  const second = ok(part.accent2) ? part.accent2 : part.accent
+  if (ok(second)) {
+    out['accent-2'] = readableOn(second, bg, 3)
+    out['bg-tint-2'] = alpha(second, wantsLightText(bg) ? 0.06 : 0.14)
+    // the sidebar's own accent: its button, its links and what is selected
+    const s = readableOn(second, side, 3.6)
+    out['side-accent'] = s
+    out['side-accent-text'] = inkOn(s)
+  }
+  return out
+}
+
+export function schemeTokens(part: SchemePart, mode: 'light' | 'dark' = 'light'): Partial<Record<BrandToken, string>> {
+  // neutral ink with a picked accent, unless the background itself is a warm paper (Classic keeps its warm ink)
+  const warm = (hex?: string) => !!hex && HEX.test(hex) && rgb(hex)[0] - rgb(hex)[2] >= 2 && Math.abs(rgb(hex)[0] - rgb(hex)[1]) <= 4
+  const cool = !!(part.accent && HEX.test(part.accent)) && !warm(part.bg)
   return {
-    ...(part.bg && HEX.test(part.bg) ? bgTokens(part.bg) : {}),
-    ...(part.side && HEX.test(part.side) ? sideTokens(part.side) : {}),
+    ...(part.bg && HEX.test(part.bg) ? bgTokens(part.bg, cool) : {}),
+    ...(part.side && HEX.test(part.side) ? sideTokens(part.side, cool) : {}),
+    ...accentTokens(part, mode),
   }
 }
 
 /** Ready-made schemes for Settings → Appearance. Classic is the built-in palette. */
 export const PRESETS: { id: string; name: string; scheme: Scheme }[] = [
-  { id: 'classic', name: 'Classic', scheme: { light: {}, dark: {} } },
+  // Pastel primaries: blue, red and yellow, soft. Neutral ink, no brown.
+  {
+    id: 'primaries',
+    name: 'Pastel Primaries',
+    scheme: { light: { bg: '#f8fafd', side: '#dfeaff', accent: '#8db8ff', accent2: '#ff9a9a' }, dark: { bg: '#10131a', side: '#161b26', accent: '#9cc2ff', accent2: '#ffe08a' } },
+  },
+  { id: 'sky', name: 'Pastel Sky', scheme: { light: { bg: '#f6f9ff', side: '#dbe8ff', accent: '#8db8ff', accent2: '#8db8ff' }, dark: { bg: '#0f131b', side: '#151b27', accent: '#9cc2ff', accent2: '#9cc2ff' } } },
+  { id: 'rose', name: 'Pastel Rose', scheme: { light: { bg: '#fff8f8', side: '#ffe1e1', accent: '#ff9a9a', accent2: '#ff9a9a' }, dark: { bg: '#161214', side: '#1f181b', accent: '#ffa8a8', accent2: '#ffa8a8' } } },
+  { id: 'sun', name: 'Pastel Sun', scheme: { light: { bg: '#fbfcff', side: '#fff3b3', accent: '#8db8ff', accent2: '#ff9a9a' }, dark: { bg: '#121318', side: '#191a20', accent: '#ffe38a', accent2: '#ffe38a' } } },
+  // the original gold-and-paper look, spelled out so it can be chosen now that it isn't what an unset scheme means
+  { id: 'classic', name: 'Classic', scheme: { light: { bg: '#faf7ef', side: '#16150f', accent: '#1c7ed6', accent2: '#e8a92c' }, dark: { bg: '#0d0d0b', side: '#0a0a09', accent: '#f3c249', accent2: '#f3c249' } } },
   { id: 'bulldog', name: 'Bulldog', scheme: { light: { bg: '#f4f4f2', side: '#3a3a3c' }, dark: { bg: '#111113', side: '#1c1c1f' } } },
   { id: 'slate', name: 'Slate', scheme: { light: { bg: '#f3f5f8', side: '#1e293b' }, dark: { bg: '#0b1120', side: '#111827' } } },
   { id: 'ocean', name: 'Ocean', scheme: { light: { bg: '#f1f7fb', side: '#0f3554' }, dark: { bg: '#07121c', side: '#0a1b2b' } } },
@@ -155,16 +258,20 @@ export const PRESETS: { id: string; name: string; scheme: Scheme }[] = [
   { id: 'paper', name: 'Paper', scheme: { light: { bg: '#ffffff', side: '#f1ede3' }, dark: { bg: '#121212', side: '#1d1d1b' } } },
 ]
 
+/** What BitBull looks like until a scheme is picked: the first preset. */
+export const DEFAULT_SCHEME: Scheme = PRESETS[0].scheme
+const unset = (s?: Scheme) => !s || (!Object.keys(s.light ?? {}).length && !Object.keys(s.dark ?? {}).length)
+
 /**
  * Write the overrides into a single <style> element. The dark set is applied in both the
  * places index.css declares it: under the media query and under the explicit toggle.
  */
 export function applyBrand(brand: Brand) {
   current = brand
-  const scheme = brand.scheme ?? { light: {}, dark: {} }
+  const scheme = unset(brand.scheme) ? DEFAULT_SCHEME : brand.scheme
   // picked colours win over brand.json's own tokens: they are the more recent, deliberate choice
-  const light = declarations({ ...brand.tokens.light, ...schemeTokens(scheme.light ?? {}) })
-  const dark = declarations({ ...brand.tokens.dark, ...schemeTokens(scheme.dark ?? {}) })
+  const light = declarations({ ...brand.tokens.light, ...schemeTokens(scheme.light ?? {}, 'light') })
+  const dark = declarations({ ...brand.tokens.dark, ...schemeTokens(scheme.dark ?? {}, 'dark') })
   const css = [
     light && `:root {\n${light}\n}`,
     dark && `@media (prefers-color-scheme: dark) {\n  :root:not([data-theme='light']) {\n${dark}\n  }\n}`,
@@ -211,3 +318,6 @@ export async function loadBrand(): Promise<Brand> {
   }
   return current
 }
+
+// the default look from the first paint, before /api/brand has answered
+if (typeof document !== 'undefined') applyBrand(defaultBrand)

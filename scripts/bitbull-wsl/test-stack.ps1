@@ -166,7 +166,14 @@ echo "$data owned by remapped uid `$uid"
 
 Invoke-Sh @"
 $envLine
-docker compose up -d --build --remove-orphans
+# A failed build must stop here and say so. (It used to fall through to `docker compose ps`,
+# which succeeds, so the script printed the address of a BitBull that was never built.)
+# One more go first: the usual cause is the network dropping while npm downloads packages.
+if ! docker compose up -d --build --remove-orphans; then
+  echo "The build failed. Trying once more in 15 seconds..."
+  sleep 15
+  docker compose up -d --build --remove-orphans || { echo "BUILD FAILED: the test stack was not started. The error is above."; exit 1; }
+fi
 # `up -d` leaves a container that is already crash-looping alone, so an earlier failed
 # attempt would keep failing even once its cause is fixed. Nudge it if it isn't running.
 sleep 2

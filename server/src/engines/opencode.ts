@@ -441,7 +441,7 @@ function channel<T>() {
  * The per-prompt tools map. question needs an interactive answer this UI can't give yet;
  * integrations are off unless the project enables them.
  */
-export function promptTools(o: { plan?: boolean; reviewSandbox?: boolean; noDelegate?: boolean; bot?: { shell: boolean; web: boolean; mail?: boolean }; enabledMcp: string[]; integrationIds: string[]; routerMcp: string[] }): Record<string, boolean> {
+export function promptTools(o: { plan?: boolean; reviewSandbox?: boolean; noDelegate?: boolean; bot?: { shell: boolean; web: boolean; mail?: boolean; chief?: boolean }; enabledMcp: string[]; integrationIds: string[]; routerMcp: string[] }): Record<string, boolean> {
   const enabled = new Set(o.enabledMcp);
   return {
     question: false,
@@ -481,7 +481,7 @@ export function promptTools(o: { plan?: boolean; reviewSandbox?: boolean; noDele
           // A bot with a mailbox: the mail tools and its own files, nothing else. Not memory (what a
           // stranger's mail says must not become something every later chat trusts), not a connected
           // service or a linked folder's changes (each is a way to carry mail out).
-          ...(o.bot.mail
+          ...(o.bot.mail || o.bot.chief
             ? {
                 bash: false,
                 webfetch: false,
@@ -498,6 +498,8 @@ export function promptTools(o: { plan?: boolean; reviewSandbox?: boolean; noDele
       : {}),
     // The mail tools exist only for a bot that was given a mailbox (mail.ts checks again, per call).
     ...(o.bot?.mail ? {} : { "bitbull_mail_*": false }),
+    // Listing, making and briefing bots is the Alpha Dog's alone (botTeam.ts), and not while it is itself a bot at work.
+    ...(o.bot?.chief && !o.noDelegate ? {} : { "bitbull_bots_*": false }),
   };
 }
 

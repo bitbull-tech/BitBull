@@ -33,6 +33,8 @@ export interface BotMeta {
   web: boolean;
   /** mailboxes it may read and draft for (mail.ts account ids). With any, shell and web are off: see botLimits */
   mail: string[];
+  /** the Alpha Dog (botTeam.ts): the owner's first contact, which hands work to the others. Nothing to reach out with. */
+  chief?: true;
   /** where it came from, when it was imported */
   source?: "grok";
 }
@@ -72,15 +74,18 @@ const KEY = "bots";
 export function cleanBot(raw: unknown, name = ""): BotMeta {
   const j = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   const cast = castFor(name);
+  const chief = j.chief === true;
   const mail = Array.isArray(j.mail) ? [...new Set(j.mail.filter((m): m is string => typeof m === "string" && /^mb_[a-f0-9]{6,20}$/.test(m)))].slice(0, 12) : [];
   return {
     title: typeof j.title === "string" ? j.title.replace(/\s+/g, " ").trim().slice(0, 80) : "",
     dog: DOGS.includes(j.dog as DogId) ? (j.dog as DogId) : cast.dog,
     // A bot that reads mail has read private things and strangers' words in the same breath, so it
     // gets no way to carry anything out: no shell, no web. Saved that way, not just applied that way.
-    shell: !mail.length && j.shell === true,
-    web: !mail.length && (typeof j.web === "boolean" ? j.web : cast.web),
-    mail,
+    // The Alpha Dog reads every other bot's report, so it has nothing of its own to reach out with.
+    shell: !chief && !mail.length && j.shell === true,
+    web: !chief && !mail.length && (typeof j.web === "boolean" ? j.web : cast.web),
+    mail: chief ? [] : mail,
+    ...(chief ? { chief: true as const } : {}),
     ...(j.source === "grok" ? { source: "grok" as const } : {}),
   };
 }
@@ -125,9 +130,9 @@ export function unsetBot(projectId: string) {
 }
 
 /** What a bot's turns may do: read by agent.ts for every turn in a bot's project. */
-export const botLimits = (projectId?: string | null): { shell: boolean; web: boolean; mail: boolean } | undefined => {
+export const botLimits = (projectId?: string | null): { shell: boolean; web: boolean; mail: boolean; chief?: boolean } | undefined => {
   const b = botFor(projectId);
-  return b ? { shell: b.shell && !b.mail.length, web: b.web && !b.mail.length, mail: b.mail.length > 0 } : undefined;
+  return b ? { shell: b.shell && !b.mail.length, web: b.web && !b.mail.length, mail: b.mail.length > 0, ...(b.chief ? { chief: true } : {}) } : undefined;
 };
 
 /** What a bot is told about itself, in its system prompt. The limits hold whether or not it reads this. */

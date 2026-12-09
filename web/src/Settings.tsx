@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, type AppConfig, type IntegrationInfo, type IntegrationStatus, type SettingGroup, type SettingRow, type LeadpoetState, type Status, type TelegramState } from './api'
 import { IconCheck, IconLogout, IconMonitor, IconMoon, IconRefresh, IconSun, IconX } from './icons'
 import type { ThemePref } from './theme'
-import { applyBrand, getBrand, PRESETS, type Scheme, type SchemePart } from './brand'
+import { applyBrand, DEFAULT_SCHEME, getBrand, PRESETS, type Scheme, type SchemePart } from './brand'
 import { BrandMark } from './BrandMark'
 import { NetworkPanel } from './network'
 import { FoldersPanel } from './Folders'
@@ -664,9 +664,15 @@ function serviceState(
 /* ---------------- colours ---------------- */
 
 const DEFAULTS: Record<'light' | 'dark', Required<SchemePart>> = {
-  light: { bg: '#faf7ef', side: '#16150f' },
-  dark: { bg: '#0d0d0b', side: '#0a0a09' },
+  light: { bg: '#faf7ef', side: '#16150f', accent: '#1c7ed6', accent2: '#e8a92c' },
+  dark: { bg: '#0d0d0b', side: '#0a0a09', accent: '#f3c249', accent2: '#7cc4f0' },
 }
+const COLOUR_ROWS = [
+  ['bg', 'Background'],
+  ['side', 'Sidebar'],
+  ['accent', 'Accent: buttons and links'],
+  ['accent2', 'Second colour: the sidebar’s button, highlights'],
+] as const
 const same = (a: Scheme, b: Scheme) => JSON.stringify(a) === JSON.stringify(b)
 const clone = (s: Scheme): Scheme => ({ light: { ...s.light }, dark: { ...s.dark } })
 
@@ -676,7 +682,11 @@ const clone = (s: Scheme): Scheme => ({ light: { ...s.light }, dark: { ...s.dark
  * palette (panels, lines, text, the sidebar's text and accent) is worked out from these two.
  */
 function ColourPanel() {
-  const [scheme, setScheme] = useState<Scheme>(() => clone(getBrand().scheme ?? { light: {}, dark: {} }))
+  // nothing picked yet = the default scheme, shown as the one that is on
+  const [scheme, setScheme] = useState<Scheme>(() => {
+    const s = getBrand().scheme
+    return clone(s && (Object.keys(s.light).length || Object.keys(s.dark).length) ? s : DEFAULT_SCHEME)
+  })
   const [saved, setSaved] = useState<Scheme>(scheme)
   const [state, setState] = useState<{ ok: boolean; text: string } | null>(null)
 
@@ -700,7 +710,7 @@ function ColourPanel() {
     return () => window.clearTimeout(t)
   }, [scheme, saved])
 
-  const set = (mode: 'light' | 'dark', key: 'bg' | 'side', value: string | undefined) =>
+  const set = (mode: 'light' | 'dark', key: keyof SchemePart, value: string | undefined) =>
     setScheme((cur) => {
       const next = clone(cur)
       if (value) next[mode][key] = value.toLowerCase()
@@ -735,6 +745,7 @@ function ColourPanel() {
                 <i style={{ background: l.bg }} />
                 <i style={{ background: d.side }} />
                 <i style={{ background: d.bg }} />
+                <b style={{ background: `linear-gradient(90deg, ${l.accent} 0 25%, ${l.accent2} 25% 50%, ${d.accent} 50% 75%, ${d.accent2} 75%)` }} />
               </span>
               <span className="scheme-name">
                 {p.name}
@@ -748,10 +759,10 @@ function ColourPanel() {
         {(['light', 'dark'] as const).map((mode) => (
           <div key={mode} className="scheme-col">
             <div className="scheme-mode">{mode === 'light' ? <IconSun size={14} /> : <IconMoon size={14} />} {mode === 'light' ? 'Light' : 'Dark'} theme</div>
-            {(['bg', 'side'] as const).map((key) => (
+            {COLOUR_ROWS.map(([key, label]) => (
               <label key={key} className="scheme-row">
                 <input type="color" value={scheme[mode][key] ?? DEFAULTS[mode][key]} onChange={(e) => set(mode, key, e.target.value)} />
-                <span className="grow">{key === 'bg' ? 'Background' : 'Sidebar'}</span>
+                <span className="grow">{label}</span>
                 {scheme[mode][key] ? (
                   <button className="link small" onClick={() => set(mode, key, undefined)}>
                     Default
@@ -765,8 +776,8 @@ function ColourPanel() {
         ))}
       </div>
       <p className="muted small">
-        Applies everywhere BitBull is opened: it is saved in <code>brand.json</code> in the data folder. Text, panels and the sidebar's accent
-        follow the colours you pick, so any colour stays readable.
+        Applies everywhere BitBull is opened: it is saved in <code>brand.json</code> in the data folder. Text, panels and lines follow the
+        colours you pick, and an accent is deepened or lifted where it has to be read as text, so any colour stays readable.
         {state && <span className={state.ok ? 'ok-text' : 'error'}> {state.text}.</span>}
       </p>
     </>

@@ -7,7 +7,7 @@ engines (**OpenCode** and the **Claude Agent SDK**) and its own web UI.
 - Chat UI with streaming, tool-call view, browser tools, per-message model switching
 - Turns run on the server, not in your tab: close it, sleep the laptop, come back, and the
   chat picks up where it left off
-- Light and dark, with colour schemes for the background and sidebar (Settings → Appearance), and
+- Light and dark, with colour schemes for the background, sidebar and accents (Settings → Appearance), and
   white-labelled from one `brand.json` — name, logo and every colour
 - **BitBull Pound**: a team of dogs per project, each on the model you pick for its job: one plans
   and hands out the work, others code, review, test and research; the review can't be skipped
@@ -546,6 +546,8 @@ deployed. `docs/brand.example.json` is a starting point and
 [docs/BRANDING.md](docs/BRANDING.md) lists every token you can override. Settings →
 Appearance shows what is in force.
 
+**Colours.** Settings → Appearance has ready-made schemes and four colours you can set for each of light and dark: background, sidebar, accent (buttons and links) and a second colour (the sidebar's button, highlights). Until you pick one, BitBull uses **Pastel Primaries**: soft blue, red and yellow on neutral greys. Pastel Sky, Rose and Sun lean on one colour each, and **Classic** is the original gold-and-paper look. Text, panels and lines are worked out from what you pick, and an accent is deepened or lifted where it has to be read as text.
+
 ## Export a chat
 
 One click: **Copy last** in the top bar copies your latest request and the agent's reply,
@@ -640,9 +642,9 @@ given the same files will tread on each other: the Alpha Dog is told not to, but
 files. If BitBull restarts mid-task the task is lost (the dog's chat stays). "Build an agent
 team" and `TEAM.md` still work as before and are not yet joined up with the pound.
 
-## Bots: standing agents with one job each
+## BitBull Bots: standing agents with one job each
 
-The switch at the top left flips between **BitBull** (the coder and productivity agent, with your projects and chats) and **Bots**: agents you keep around for one job each, such as Email Ops, Trading Ops or Chief of Staff. A bot is a project with a job title, a dog and limits, so it has its own workspace, instructions, chats, schedules and linked folders, and nothing is shared between bots unless you share it.
+The switch at the top left flips between **BitBull** (the coder and productivity agent, with your projects and chats) and **BitBull Bots**: agents you keep around for one job each, such as Email Ops, Trading Ops or Chief of Staff. A bot is a project with a job title, a dog and limits, so it has its own workspace, instructions, chats, schedules and linked folders, and nothing is shared between bots unless you share it.
 
 **Make one** with New bot, or bring yours across with **Import from Grok Bot**. Grok Bot has no export, so the import gives you a prompt to paste into each of your bots; the bot writes out its own setup (name, title, instructions, rules, skills, routines) and you paste the answer back. BitBull shows you everything it read before creating anything. Routines arrive as schedules that are **switched off**; turn on the ones you want in Schedules. Nothing is connected by an import: the services a bot used to be connected to are listed as a note, and anything that looks like a password or key is cut out.
 
@@ -656,6 +658,16 @@ The switch at the top left flips between **BitBull** (the coder and productivity
 | Subagents, the Pound | Never. |
 | Integrations, GitHub token | None until you tick each one for that bot, like any project. |
 | Runs | While BitBull is running on your PC. |
+
+### The Alpha Dog
+
+There is always one bot you didn't have to make: **Chief of Staff**, the Alpha Dog. It is who you talk to first on the Bots side, and who answers on Telegram. Tell it what you need and it either answers or hands the job to the right bot with a brief, reads the report and tells you the outcome. It can also make a new bot when you ask for one, and will walk you through the Grok Bot import (the import itself is yours to do: you read the preview). If you import your own Chief of Staff, its instructions become the Alpha Dog's.
+
+- **Nothing to reach out with.** The Alpha Dog has no web, no shell, no mailbox, no memory service and no connected services, and can't be given them. It reads every other bot's report, so it is the one place where something a stranger wrote could meet everything else.
+- **What it can give a bot it makes:** the web, through the allowlist. Never a shell, a mailbox or an integration: those stay your ticks in the bot's settings.
+- **Mail stays contained.** A bot that reads mail has no way out. Its report goes to the Alpha Dog, so from then on that chat can hand work only to bots that read mail. For anything else, start a new chat (on Telegram: `/new`). Without this, "ask the web bot to fetch this address" would carry mail out in two steps.
+- **Telegram** messages now go to the Alpha Dog rather than to the general BitBull agent. Runs started from Telegram are unattended, and so are the bots it briefs from there.
+- A bot handed a task works in its own chat, titled "Alpha Dog → …", with its own limits. Stopping the Alpha Dog's chat stops the bots it briefed.
 
 ### If you trade on this PC
 
@@ -1321,7 +1333,7 @@ container, and `/mcp/bitbull` only the engines (a token minted at startup).
 | `GET/POST` | `/api/skills`, `/api/skills/sync` | List / re-sync + back up skills to Ditto |
 | `GET` | `/api/brand` | Name, logos and colour overrides (public) |
 | `GET` | `/api/brand/asset/:file` | An image from the `brand/` folder (public) |
-| `PUT` | `/api/appearance` | Save the background and sidebar colours (Settings → Appearance) into `brand.json` |
+| `PUT` | `/api/appearance` | Save the background, sidebar and accent colours (Settings → Appearance) into `brand.json` |
 | `POST` | `/api/captures` | A page sent by the BitBull browser extension (screenshot, text, outline…; up to 16 MB) |
 | `GET` | `/api/captures/next` | The next captured page waiting for the open chat |
 | `GET` | `/api/links` | Read-only linked folders (name, path, entries, readOnly, noExec); listed only, never changed |

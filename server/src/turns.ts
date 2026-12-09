@@ -16,6 +16,7 @@ import type { AgentEvent } from "./engines/types.js";
 import { record } from "./activity.js";
 import { cancelCreates } from "./cathedral.js";
 import { cancelPound } from "./pound.js";
+import { cancelTeam } from "./botTeam.js";
 
 export type { TurnStatus };
 export interface TurnRecord {
@@ -193,6 +194,7 @@ export function abortTurn(sessionId: string) {
   abortRun(sessionId);
   cancelCreates(sessionId);
   cancelPound(sessionId);
+  cancelTeam(sessionId);
   return !!id;
 }
 

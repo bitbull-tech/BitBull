@@ -46,6 +46,8 @@ export interface BotMeta {
   web: boolean
   /** mailboxes it may read and draft for; with any, web and shell are off */
   mail: string[]
+  /** the Alpha Dog: your first contact, which hands work to the others */
+  chief?: boolean
   source?: 'grok'
 }
 /** Mail for bots (server/src/mail.ts) */

@@ -38,7 +38,7 @@ export interface Brand {
 }
 
 /** Background and sidebar colour per theme, as #rrggbb. Anything else is dropped. */
-export type SchemePart = { bg?: string; side?: string };
+export type SchemePart = { bg?: string; side?: string; accent?: string; accent2?: string };
 export type Scheme = { light: SchemePart; dark: SchemePart };
 
 export const defaultBrand: Brand = {
@@ -113,7 +113,7 @@ const HEX = /^#[0-9a-f]{6}$/i;
 function schemePart(raw: unknown): SchemePart {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const out: SchemePart = {};
-  for (const k of ["bg", "side"] as const) if (typeof r[k] === "string" && HEX.test(r[k] as string)) out[k] = (r[k] as string).toLowerCase();
+  for (const k of ["bg", "side", "accent", "accent2"] as const) if (typeof r[k] === "string" && HEX.test(r[k] as string)) out[k] = (r[k] as string).toLowerCase();
   return out;
 }
 export function parseScheme(raw: unknown): Scheme {

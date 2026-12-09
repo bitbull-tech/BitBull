@@ -15,7 +15,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { projects, workspaceFor } from "./db.js";
-import { castFor, dogsTaken, setBot, type BotMeta, type DogId } from "./bots.js";
+import { botFor, castFor, dogsTaken, setBot, type BotMeta, type DogId } from "./bots.js";
+import { CHIEF_DEFAULT_INSTRUCTIONS, ensureChief } from "./botTeam.js";
 import { schedules, validTimezone, type Spec } from "./schedules.js";
 
 export const EXPORT_FENCE = "bitbull-bot";
@@ -158,6 +159,24 @@ function instructionsOf(b: ImportedBot): string {
     .slice(0, 20000);
 }
 
+/** A bot's skills into its workspace and its routines into schedules, every one switched off. */
+function routinesOf(b: ImportedBot, projectId: string, name: string, tz: string, dir: string): { schedules: number; dropped: number } {
+  if (b.skills.length) mkdirSync(path.join(dir, "skills"), { recursive: true });
+  // fileName() leaves only a-z, 0-9 and dashes, so the name can't climb out of skills/
+  for (const s of b.skills) writeFileSync(path.join(dir, "skills", `${fileName(s.name)}.md`), `# ${s.name}\n\n${s.text}\n`);
+  let made = 0;
+  for (const r of b.routines) {
+    const spec: Spec = r.when.kind === "trigger" ? { kind: "daily", time: "08:00", days: [0, 1, 2, 3, 4, 5, 6], tz } : r.when;
+    try {
+      schedules.create({ name: `${name}: ${r.name}`.slice(0, 80), prompt: r.prompt, projectId: projectId, engine: "opencode", spec, enabled: false });
+      made++;
+    } catch (e) {
+      console.warn("[bots] routine not imported:", e instanceof Error ? e.message : e);
+    }
+  }
+  return { schedules: made, dropped: b.routines.length - made };
+}
+
 export interface CreatedBot {
   projectId: string;
   name: string;
@@ -174,6 +193,15 @@ export function createImported(bots: ImportedBot[], opts: { tz?: string; dogs?: 
   const taken = dogsTaken();
   const names = new Set(projects.list().map((p) => p.name.toLowerCase()));
   for (const [i, b] of bots.entries()) {
+    // The owner's own Chief of Staff becomes the Alpha Dog's instructions, while those are still
+    // BitBull's stock ones; it is not made a second time. It stays the Alpha Dog, with its limits.
+    const chief = projects.get(ensureChief())!;
+    if (b.name.toLowerCase().replace(/[^a-z0-9]/g, "") === chief.name.toLowerCase().replace(/[^a-z0-9]/g, "") && chief.instructions === CHIEF_DEFAULT_INSTRUCTIONS) {
+      projects.update(chief.id, { description: b.description || chief.description, instructions: instructionsOf(b) });
+      const bot = setBot(chief.id, { ...botFor(chief.id), source: "grok" });
+      out.push({ projectId: chief.id, name: chief.name, bot, ...routinesOf(b, chief.id, chief.name, tz, workspaceFor(chief)) });
+      continue;
+    }
     let name = b.name;
     for (let n = 2; names.has(name.toLowerCase()); n++) name = `${b.name} ${n}`.slice(0, 80);
     names.add(name.toLowerCase());
@@ -182,21 +210,7 @@ export function createImported(bots: ImportedBot[], opts: { tz?: string; dogs?: 
     taken.push(dog);
     const p = projects.create({ name, description: b.description, instructions: instructionsOf(b), color: COLORS[i % COLORS.length], integrations: [] });
     const bot = setBot(p.id, { title: b.title || b.name, dog, shell: false, web: cast.web, source: "grok" });
-    const dir = workspaceFor(p);
-    if (b.skills.length) mkdirSync(path.join(dir, "skills"), { recursive: true });
-    // fileName() leaves only a-z, 0-9 and dashes, so the name can't climb out of skills/
-    for (const s of b.skills) writeFileSync(path.join(dir, "skills", `${fileName(s.name)}.md`), `# ${s.name}\n\n${s.text}\n`);
-    let made = 0;
-    for (const r of b.routines) {
-      const spec: Spec = r.when.kind === "trigger" ? { kind: "daily", time: "08:00", days: [0, 1, 2, 3, 4, 5, 6], tz } : r.when;
-      try {
-        schedules.create({ name: `${name}: ${r.name}`.slice(0, 80), prompt: r.prompt, projectId: p.id, engine: "opencode", spec, enabled: false });
-        made++;
-      } catch (e) {
-        console.warn("[bots] routine not imported:", e instanceof Error ? e.message : e);
-      }
-    }
-    out.push({ projectId: p.id, name, bot, schedules: made, dropped: b.routines.length - made });
+    out.push({ projectId: p.id, name, bot, ...routinesOf(b, p.id, name, tz, workspaceFor(p)) });
   }
   return out;
 }

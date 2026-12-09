@@ -199,3 +199,5 @@ image files in `brand/` beside it. Edit it and reload the page — nothing is re
 deployed. `docs/brand.example.json` is a starting point and
 [docs/BRANDING.md](https://github.com/bitbull-tech/BitBull/blob/main/docs/BRANDING.md) lists every token you can override. Settings →
 Appearance shows what is in force.
+
+**Colours.** Settings → Appearance has ready-made schemes and four colours you can set for each of light and dark: background, sidebar, accent (buttons and links) and a second colour (the sidebar's button, highlights). Until you pick one, BitBull uses **Pastel Primaries**: soft blue, red and yellow on neutral greys. Pastel Sky, Rose and Sun lean on one colour each, and **Classic** is the original gold-and-paper look. Text, panels and lines are worked out from what you pick, and an accent is deepened or lifted where it has to be read as text.
