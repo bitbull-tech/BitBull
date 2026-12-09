@@ -54,39 +54,45 @@
     "order": 9
   },
   {
+    "slug": "bots",
+    "title": "BitBull Bots",
+    "description": "Your personal pound of standing agents: the Alpha Dog, importing from Grok Bot, mail that is read and drafted but never sent, and the guardrails if you trade on the same PC.",
+    "order": 10
+  },
+  {
     "slug": "memory",
     "title": "Memory with Ditto",
     "description": "Identity, per-chat threads, project sync, Router and Review.",
-    "order": 10
+    "order": 11
   },
   {
     "slug": "import",
     "title": "Bring your work in",
     "description": "Move your Claude.ai projects, chats and memory into BitBull.",
-    "order": 11
+    "order": 12
   },
   {
     "slug": "import-agents",
     "title": "Import from other agents",
     "description": "Bring your chat history from Claude Code, Codex, Cursor or any other agent.",
-    "order": 12
+    "order": 13
   },
   {
     "slug": "models-voice",
     "title": "Models and voice",
     "description": "Let BitBull pick a model for the job, and talk to him.",
-    "order": 13
+    "order": 14
   },
   {
     "slug": "everyday",
     "title": "Everyday use",
     "description": "Help, schedules, Telegram, Leadpoet lead generation, usage, activity, updates, exports, archive, GitHub, 404 and white-labelling.",
-    "order": 14
+    "order": 15
   },
   {
     "slug": "api",
     "title": "API and internals",
     "description": "The HTTP API, the code layout, adding an engine, and the licence.",
-    "order": 15
+    "order": 16
   }
 ]

@@ -5,6 +5,9 @@
   chat picks up where it left off
 - Light and dark, with colour schemes for the background and sidebar (Settings → Appearance), and
   white-labelled from one `brand.json` — name, logo and every colour
+- **BitBull Bots**: the other side of the switch at the top left. Standing agents with one job
+  each (mail, research, markets, travel), led by an Alpha Dog you can also message on Telegram.
+  They read and draft, and nothing goes out without your approval. [More →](/guide/bots)
 - **QA Hound**: unleash multiple LLMs on a repo, folder or file to review it, challenge each other
   and summarise a verdict and recommendations
 - Engine per chat: **OpenCode** (native for every model) or **Claude Agent SDK**
