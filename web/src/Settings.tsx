@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, type AppConfig, type IntegrationInfo, type IntegrationStatus, type SettingGroup, type SettingRow, type LeadpoetState, type Status, type TelegramState } from './api'
+import { api, type AppConfig, type IntegrationInfo, type IntegrationStatus, type SettingGroup, type SettingRow, type LeadpoetState, type Status, type TelegramState , type MailState } from './api'
 import { IconCheck, IconLogout, IconMonitor, IconMoon, IconRefresh, IconSun, IconX } from './icons'
 import type { ThemePref } from './theme'
 import { applyBrand, DEFAULT_SCHEME, getBrand, PRESETS, type Scheme, type SchemePart } from './brand'
@@ -24,6 +24,7 @@ export function Settings({
   onClose,
   onLogout,
   onModelsRefreshed,
+  onOpenMail,
 }: {
   cfg: AppConfig
   theme: ThemePref
@@ -31,8 +32,14 @@ export function Settings({
   onClose: () => void
   onLogout: () => void
   onModelsRefreshed: () => void
+  /** Mail has its own window (mailboxes and drafts): Integrations links to it */
+  onOpenMail?: () => void
 }) {
   const [tab, setTab] = useState<Tab>('status')
+  const [mailboxes, setMailboxes] = useState<MailState | null>(null)
+  useEffect(() => {
+    if (tab === 'integrations') void api.mail().then(setMailboxes).catch(() => {})
+  }, [tab])
   const [ditto, setDitto] = useState(cfg.ditto)
   const [status, setStatus] = useState<Status | null>(null)
   const [groups, setGroups] = useState<SettingGroup[] | null>(null)
@@ -158,6 +165,29 @@ export function Settings({
               </p>
               {saveMsg && <p className={`small ${saveMsg.ok ? '' : 'lv-error-text'}`}>{saveMsg.text}</p>}
               {!groups && <p className="muted">Loading…</p>}
+              {onOpenMail && (
+                <section className="int-card" id="int-mail">
+                  <div className="int-head">
+                    <div className={`status-card mini ${mailboxes?.accounts.length ? (mailboxes.accounts.some((a) => a.lastError) || mailboxes.vault === 'locked' ? 'warn' : 'ok') : ''}`}>
+                      <span className="pulse" />
+                    </div>
+                    <div className="grow">
+                      <b>Mail</b>
+                      <div className="muted small">
+                        Gmail, Outlook.com, Krystal or any IMAP mailbox, for BitBull Bots to read and draft replies. Nothing is sent, moved or deleted.{' '}
+                        {mailboxes
+                          ? mailboxes.accounts.length
+                            ? `${mailboxes.accounts.length} mailbox${mailboxes.accounts.length === 1 ? '' : 'es'} connected: ${mailboxes.accounts.map((a) => a.label).join(', ')}.${mailboxes.vault === 'locked' ? ' Paused: the vault is locked.' : ''}`
+                            : 'No mailbox connected yet.'
+                          : ''}
+                      </div>
+                    </div>
+                    <button className="btn primary" onClick={onOpenMail}>
+                      {mailboxes?.accounts.length ? 'Manage mailboxes' : 'Connect a mailbox'}
+                    </button>
+                  </div>
+                </section>
+              )}
               {groups &&
                 SERVICES.map((svc) => {
                   const g = groups.find((x) => x.id === svc.id)

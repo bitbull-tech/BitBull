@@ -44,6 +44,10 @@ function systemPrompt(project: ProjectRow | null | undefined, engine: EngineId, 
       ? `\n## Environment\n\nYou run inside an isolated ${config.sandbox.kind} sandbox. Your shell and files are confined to it; the user's computer is not reachable.${config.sandbox.egressProxy ? " Internet access goes through an allowlist proxy. If a site or package host is refused (HTTP 403 from the proxy, 'CONNECT tunnel failed', 'Forbidden'), call the request_network_access tool (BitBull's own tool, named bitbull_request_network_access or mcp__bitbull__request_network_access) with the host and a one-sentence reason; it waits for the user's answer, then retry. Ask only for domains the task needs, and never try to get round the proxy." : ""}`
       : `\n## Environment\n\nShell commands are disabled in this environment (not sandboxed). Use file tools only, and tell the user if a task needs a shell.`,
   );
+  // Where things are in BitBull's own window: models asked "how do I connect X" otherwise invent menus.
+  parts.push(
+    `\n## BitBull's own settings\n\nWhen the user asks how to set something up in BitBull, point only at places that exist: Settings (the cog, bottom left) has Status, Integrations, Configuration, Folders, Network, Voice and Appearance. Keys and services are under Settings → Integrations. Email for BitBull Bots is Settings → Integrations → Mail; give them this link exactly as written, which shows as a button: [Open Mail settings](#bitbull-mail). There is no "Connectors" menu. If you are not sure where something is, say so and suggest Help (the question mark, bottom left) rather than guessing. Never ask the user to paste a password, key or code into the chat.`,
+  );
   const links = listLinks().filter((l) => l.readOnly);
   if (links.length) {
     parts.push(

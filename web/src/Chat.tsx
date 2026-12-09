@@ -82,6 +82,24 @@ function toView(m: Message): ViewMessage {
   return { id: m.id, role: m.role, content: m.content, model: m.model, tools, attachments, usage, at: m.created_at }
 }
 
+/**
+ * A link in a reply. One address is BitBull's own: #bitbull-mail opens the Mail window (a bot that
+ * is asked to connect a mailbox can hand over that button; it can't take a password in the chat).
+ */
+function MdLink({ href, children }: { href?: string; children?: React.ReactNode }) {
+  if (href === '#bitbull-mail')
+    return (
+      <button type="button" className="btn sm md-action" onClick={() => window.dispatchEvent(new CustomEvent('bitbull:open-mail'))}>
+        {children}
+      </button>
+    )
+  return (
+    <a href={href} target="_blank" rel="noreferrer">
+      {children}
+    </a>
+  )
+}
+
 const PROJECT_SUGGESTIONS = [
   { title: 'Map a subnet', text: 'Pick a Bittensor subnet with me, then pull its current state from Taostats (registration, emissions, validators, miners) and summarise what it would take to build on it.' },
   { title: 'Build an agent team', text: 'Help me build a small team of AI agents for real work in this project: ask me a few questions first, recommend one use case, then design the roles, workflow and checks.' },
@@ -946,7 +964,7 @@ function MessageView({
         )}
         <div className="md" data-askable="reply">
           {m.content ? (
-            <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ pre: CodeBlock, a: (p) => <a {...p} target="_blank" rel="noreferrer" />, img: MdImage }}>
+            <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ pre: CodeBlock, a: MdLink, img: MdImage }}>
               {m.content}
             </ReactMarkdown>
           ) : m.streaming && !m.tools.length ? (

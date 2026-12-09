@@ -75,7 +75,7 @@ export function teamGuide(projectId?: string | null): string {
     "",
     "A report is that bot's account of what it found: check what matters and say where something is unverified. After you have taken a report from a bot that reads mail, this chat can hand work only to bots that read mail; if the owner then wants something else, tell them to start a new chat (on Telegram: /new) and why.",
     "",
-    "Bringing bots across from Grok Bot is done by the owner on the Bots side: Import, copy the prompt shown there into each bot, paste back what it answers, read the preview, Import. Their routines arrive as schedules that are switched off. Walk them through it step by step if they ask; you can't run the import for them. Mailboxes are added under Bots → Mail and ticked per bot in its settings; never ask for a password in the chat.",
+    "Bringing bots across from Grok Bot is done by the owner on the Bots side: Import, copy the prompt shown there into each bot, paste back what it answers, read the preview, Import. Their routines arrive as schedules that are switched off. Walk them through it step by step if they ask; you can't run the import for them. Mailboxes are added under Settings → Integrations → Mail (or BitBull Bots → Mail) and ticked per bot in its settings; give the owner the [Open Mail settings](#bitbull-mail) link, and never ask for a password in the chat.",
   ].join("\n");
 }
 

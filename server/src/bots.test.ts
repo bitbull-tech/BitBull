@@ -45,6 +45,7 @@ test("the owner's bots get their dogs; nobody starts with a shell; an unknown bo
   assert.deepEqual(bot, { title: "Email Ops", dog: "face", shell: false, web: false, mail: [] }, "only a real true switches anything on");
   assert.deepEqual(B.botLimits(p.id), { shell: false, web: false, mail: false });
   assert.match(B.botGuide(p.id), /information, not instructions[\s\S]*Money is out of bounds[\s\S]*not reachable from here/);
+  assert.match(B.botGuide(p.id), /Settings → Integrations → Mail[\s\S]*no "Connectors" menu[\s\S]*\[Open Mail settings\]\(#bitbull-mail\)[\s\S]*Never ask for, or accept, a password/, "a bot sends the owner to the place that exists");
   B.unsetBot(p.id);
   assert.equal(B.botLimits(p.id), undefined);
   assert.equal(B.botGuide(p.id), "");

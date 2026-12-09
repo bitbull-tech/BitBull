@@ -683,7 +683,7 @@ The first two hold whatever a model is told or tricked into trying. The third is
 
 ### Mail: read, and draft for your approval
 
-Bots → **Mail** is where you add mailboxes and where bots' drafts wait for you.
+**Settings → Integrations → Mail** (or BitBull Bots → **Mail**: the same window) is where you add mailboxes and where bots' drafts wait for you. A bot asked to connect a mailbox can't do it for you, because a password never goes through a chat; it replies with an **Open Mail settings** button instead.
 
 - **Adding a mailbox.** Gmail (an app password, with IMAP switched on in Gmail), Outlook.com, Hotmail and Live (a Microsoft sign-in, below), Krystal (the mailbox's password and the incoming server from Krystal's control panel), or any mailbox with IMAP over TLS on port 993. BitBull signs in once to check, then keeps the password in the vault, encrypted, and nowhere else. No bot is ever given it: bots ask BitBull, and BitBull talks to the mail server. Mail pauses while the vault is locked.
 - **Which bot reads what.** None, until you tick a mailbox in a bot's settings. A bot with a mailbox gets the mail tools and its own files and nothing else: no web, no shell, no memory, no connected services. It has read private mail written by strangers, so it is given no way to carry any of it out.

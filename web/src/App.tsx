@@ -332,6 +332,12 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
     const t = setInterval(load, 30_000)
     return () => clearInterval(t)
   }, [mode])
+  // "Open Mail settings" in a bot's reply (Chat.tsx MdLink)
+  useEffect(() => {
+    const open = () => setMailOpen(true)
+    window.addEventListener('bitbull:open-mail', open)
+    return () => window.removeEventListener('bitbull:open-mail', open)
+  }, [])
   const draftsWaiting = mail?.drafts.filter((d) => d.status === 'pending').length ?? 0
   // the BitBull Pound of a project (Pound.tsx); 'mixed' = just created as a BitBull Pound project
   const [poundFor, setPoundFor] = useState<{ project: Project; startWith?: 'mixed' } | null>(null)
@@ -1206,6 +1212,7 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
           }}
           onLogout={onLogout}
           onModelsRefreshed={() => void loadModels()}
+          onOpenMail={() => (setSettingsOpen(false), setMailOpen(true))}
         />
       )}
       {theatre && swarm && (
