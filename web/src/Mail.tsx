@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, type MailDraft, type MailState } from './api'
+import { api, type MailDraft, type MailState, type MsSignIn } from './api'
 import { IconCheck, IconTrash, IconX } from './icons'
 
 /** The server's reason, without the status code and JSON wrapper it travels in. */
@@ -131,34 +131,125 @@ export function MailDialog({ state, onState, onClose }: { state: MailState | nul
             ))}
             {state && !state.accounts.length && !adding && <small className="muted">No mailboxes yet.</small>}
             {adding && state ? (
-              <AddMailbox providers={state.providers} busy={busy === 'add'} onCancel={() => setAdding(false)} onAdd={async (v) => (await run('add', () => api.mailAdd(v))) && setAdding(false)} />
+              <AddMailbox
+                providers={state.providers}
+                clientId={state.microsoftClientId ?? ''}
+                busy={busy === 'add'}
+                onCancel={() => setAdding(false)}
+                onAdd={async (v) => (await run('add', () => api.mailAdd(v))) && setAdding(false)}
+                onSignedIn={(s) => (onState(s), setAdding(false))}
+                onError={setError}
+              />
             ) : (
               <button type="button" className="btn mail-add" disabled={locked || !state} onClick={() => (setError(null), setAdding(true))}>
                 Add a mailbox
               </button>
             )}
           </div>
-          <p className="muted small">
-            Outlook.com, Hotmail and Live mailboxes can’t be added this way: Microsoft no longer accepts a password or app password for them. Until BitBull has a Microsoft sign-in, forward that mail to one of the mailboxes above.
-          </p>
+
         </div>
       </div>
     </div>
   )
 }
 
-function AddMailbox({ providers, busy, onAdd, onCancel }: { providers: MailState['providers']; busy: boolean; onAdd: (v: { provider: string; address: string; password: string; host?: string; label?: string }) => void; onCancel: () => void }) {
+function AddMailbox({
+  providers,
+  clientId: savedClient,
+  busy,
+  onAdd,
+  onCancel,
+  onSignedIn,
+  onError,
+}: {
+  providers: MailState['providers']
+  clientId: string
+  busy: boolean
+  onAdd: (v: { provider: string; address: string; password: string; host?: string; label?: string }) => void
+  onCancel: () => void
+  onSignedIn: (s: MailState) => void
+  onError: (e: string | null) => void
+}) {
   const [provider, setProvider] = useState(providers[0]?.id ?? 'gmail')
+  const [clientId, setClientId] = useState(savedClient)
+  const [signIn, setSignIn] = useState<MsSignIn | null>(null)
+  const [starting, setStarting] = useState(false)
+  const [copied, setCopied] = useState(false)
+
+  // while a Microsoft sign-in waits for the code to be typed, ask BitBull how it is going
+  useEffect(() => {
+    if (!signIn || signIn.status !== 'waiting') return
+    const t = setInterval(() => {
+      void api
+        .mailMicrosoftStatus(signIn.id)
+        .then((r) => {
+          setSignIn(r.signIn)
+          if (r.signIn.status === 'done' && r.state) onSignedIn(r.state)
+        })
+        .catch(() => setSignIn((s) => (s ? { ...s, status: 'failed', error: 'BitBull lost track of the sign-in. Start again.' } : s)))
+    }, 3000)
+    return () => clearInterval(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signIn?.id, signIn?.status])
   const [address, setAddress] = useState('')
   const [password, setPassword] = useState('')
   const [host, setHost] = useState('')
   const [label, setLabel] = useState('')
   const p = providers.find((x) => x.id === provider)
+  const startMicrosoft = async () => {
+    setStarting(true)
+    onError(null)
+    try {
+      setSignIn((await api.mailMicrosoftStart({ address: address.trim(), clientId: clientId.trim(), ...(label.trim() ? { label: label.trim() } : {}) })).signIn)
+    } catch (e) {
+      onError(readable(e))
+    } finally {
+      setStarting(false)
+    }
+  }
+  if (signIn)
+    return (
+      <div className="mail-form">
+        {signIn.status === 'failed' ? (
+          <p className="error">{signIn.error ?? 'The sign-in didn’t finish.'}</p>
+        ) : (
+          <>
+            <b>Finish at Microsoft</b>
+            <ol className="mail-steps">
+              <li>
+                Open{' '}
+                <a href={signIn.verificationUri} target="_blank" rel="noopener noreferrer">
+                  {signIn.verificationUri.replace(/^https:\/\//, '')}
+                </a>{' '}
+                in your own browser.
+              </li>
+              <li>
+                Type this code: <code className="mail-code">{signIn.userCode}</code>{' '}
+                <button type="button" className="btn sm" onClick={() => void navigator.clipboard.writeText(signIn.userCode).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1800)))}>
+                  {copied ? 'Copied' : 'Copy'}
+                </button>
+              </li>
+              <li>
+                Sign in as <b>{signIn.address}</b> and approve. Microsoft will name your own app and say it wants to read and write mail over IMAP: BitBull only reads, and saves drafts you approve.
+              </li>
+            </ol>
+            <small className="muted">Waiting for Microsoft… this box closes by itself when the mailbox opens. The code lasts about 15 minutes. Your password is typed at Microsoft, never here.</small>
+          </>
+        )}
+        <div className="form-actions">
+          <span className="grow" />
+          <button type="button" className="btn" onClick={signIn.status === 'failed' ? () => setSignIn(null) : onCancel}>
+            {signIn.status === 'failed' ? 'Back' : 'Close'}
+          </button>
+        </div>
+      </div>
+    )
   return (
     <form
       className="mail-form"
       onSubmit={(e) => {
         e.preventDefault()
+        if (p?.oauth) return void startMicrosoft()
         onAdd({ provider, address: address.trim(), password, ...(p?.host ? {} : { host: host.trim() }), ...(label.trim() ? { label: label.trim() } : {}) })
       }}
     >
@@ -180,20 +271,48 @@ function AddMailbox({ providers, busy, onAdd, onCancel }: { providers: MailState
           <input value={host} onChange={(e) => setHost(e.target.value)} placeholder="mail.example.com" autoComplete="off" spellCheck={false} />
         </label>
       )}
-      <label>
-        <span>{provider === 'gmail' ? 'App password' : 'Password'}</span>
-        <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
-        {p && <small className="muted">{p.help}</small>}
-      </label>
+      {p?.oauth ? (
+        <>
+          <label>
+            <span>Application (client) ID</span>
+            <input value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder="1a2b3c4d-0000-0000-0000-123456789abc" autoComplete="off" spellCheck={false} />
+            <small className="muted">{p.help}</small>
+          </label>
+          <details className="mail-done">
+            <summary>How to get the application ID (once, about five minutes)</summary>
+            <ol className="mail-steps">
+              <li>Go to entra.microsoft.com (or portal.azure.com) and sign in with any Microsoft account. Open App registrations → New registration.</li>
+              <li>Name it anything, such as “BitBull mail”. Under Supported account types choose one that includes personal Microsoft accounts. Leave Redirect URI empty. Register.</li>
+              <li>Open Authentication and switch on “Allow public client flows”. Save.</li>
+              <li>Copy the Application (client) ID from Overview and paste it above. There is no secret to create or copy.</li>
+            </ol>
+            <small className="muted">The registration is yours: Microsoft shows its name when you approve, and you can remove BitBull’s access at any time at account.microsoft.com under Privacy → Apps and services.</small>
+          </details>
+        </>
+      ) : (
+        <label>
+          <span>{provider === 'gmail' ? 'App password' : 'Password'}</span>
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
+          {p && <small className="muted">{p.help}</small>}
+        </label>
+      )}
       <label>
         <span>Name it (optional)</span>
-        <input value={label} maxLength={60} onChange={(e) => setLabel(e.target.value)} placeholder="Personal Gmail" />
+        <input value={label} maxLength={60} onChange={(e) => setLabel(e.target.value)} placeholder="What to call it" />
       </label>
-      <small className="muted">BitBull signs in once to check, then keeps the password in its vault, encrypted. No bot is shown it, and no bot can read this mailbox until you tick it in that bot’s settings.</small>
+      <small className="muted">
+        {p?.oauth
+          ? 'BitBull asks Microsoft for IMAP access only (no permission to send), checks the mailbox opens, and keeps the sign-in in its vault, encrypted. No bot is shown it, and no bot can read this mailbox until you tick it in that bot’s settings.'
+          : 'BitBull signs in once to check, then keeps the password in its vault, encrypted. No bot is shown it, and no bot can read this mailbox until you tick it in that bot’s settings.'}
+      </small>
       <div className="form-actions">
         <span className="grow" />
         <button type="button" className="btn" onClick={onCancel}>Cancel</button>
-        <button type="submit" className="btn primary" disabled={busy || !address.trim() || !password}>{busy ? 'Signing in…' : 'Sign in and add'}</button>
+        {p?.oauth ? (
+          <button type="submit" className="btn primary" disabled={starting || !address.trim() || !clientId.trim()}>{starting ? 'Asking Microsoft…' : 'Sign in with Microsoft'}</button>
+        ) : (
+          <button type="submit" className="btn primary" disabled={busy || !address.trim() || !password}>{busy ? 'Signing in…' : 'Sign in and add'}</button>
+        )}
       </div>
     </form>
   )

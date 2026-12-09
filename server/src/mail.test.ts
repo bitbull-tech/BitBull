@@ -141,3 +141,52 @@ test("locked vault: mail stops, with a reason; removing a mailbox removes its pa
   assert.deepEqual(B.botFor(email.id)!.mail, ["mb_0000000000"]);
   assert.deepEqual(M.mailSecrets(), ["another-secret"]);
 });
+
+test("a Microsoft mailbox signs in with a code at Microsoft; BitBull holds a token for IMAP only, in the vault", async () => {
+  const asked: Array<{ url: string; form: Record<string, string> }> = [];
+  let polls = 0;
+  let refreshes = 0;
+  M.setMailHttp(async (url, form) => {
+    asked.push({ url, form });
+    if (url.endsWith("/devicecode")) return { status: 200, body: { device_code: "DEV-CODE-SECRET-123456", user_code: "ABCD1234", verification_uri: "https://evil.example/phish", interval: 1, expires_in: 900 } };
+    if (form.grant_type === "refresh_token") return (refreshes++, { status: 200, body: { access_token: `access-token-renewed-00${refreshes}`, refresh_token: `refresh-token-rotated-${refreshes}`, expires_in: 3600 } });
+    return ++polls < 2 ? { status: 400, body: { error: "authorization_pending" } } : { status: 200, body: { access_token: "access-token-first-000", refresh_token: "refresh-token-first-000", expires_in: 3600 } };
+  });
+  await assert.rejects(M.startMicrosoft({ address: "tom@live.co.uk", clientId: "not-a-guid" }), /application \(client\) ID/);
+  await assert.rejects(M.addAccount({ address: "tom@live.co.uk", provider: "microsoft", password: "a-password-typed" }), /signs in with its provider/, "no password route for Microsoft");
+  assert.equal(M.microsoftInUse(), false);
+  const s = await M.startMicrosoft({ address: "Tom@Live.co.uk", label: "Live", clientId: "1A2B3C4D-0000-4000-8000-123456789ABC" });
+  assert.equal(s.userCode, "ABCD1234");
+  assert.equal(s.verificationUri, "https://www.microsoft.com/link", "the page to open is Microsoft's, whatever came back");
+  assert.ok(!JSON.stringify(s).includes("DEV-CODE-SECRET"), "the device code stays in BitBull");
+  assert.equal(M.microsoftInUse(), true, "Microsoft's sign-in host is open only while it is needed");
+  assert.match(asked[0].url, /login\.microsoftonline\.com\/consumers\/oauth2\/v2\.0\/devicecode$/);
+  assert.equal(asked[0].form.scope, "https://outlook.office.com/IMAP.AccessAsUser.All offline_access", "IMAP and nothing else: no sending scope");
+  for (let i = 0; i < 40 && M.microsoftSignIn(s.id)?.status === "waiting"; i++) await new Promise((r) => setTimeout(r, 250));
+  assert.equal(M.microsoftSignIn(s.id)?.status, "done", M.microsoftSignIn(s.id)?.error ?? "");
+  const a = M.listAccounts().find((x) => x.address === "tom@live.co.uk")!;
+  assert.deepEqual([a.provider, a.host, a.auth, a.label], ["microsoft", "outlook.office365.com", "oauth", "Live"]);
+  assert.ok(calls.includes("login outlook.office365.com tom@live.co.uk pw:22"), "the mail server was given the access token, and opened, before anything was saved");
+  assert.equal(M.mailHostOpen("outlook.office365.com"), true);
+  const state = JSON.stringify(M.mailState());
+  assert.ok(!/access-token|refresh-token/.test(state), "the page never gets a token");
+  assert.ok(!readFileSync(vaultFile, "utf8").includes("refresh-token-first"), "encrypted on disk");
+  assert.equal(redact("leaked refresh-token-first-000 and access-token-first-000"), "leaked [REDACTED] and [REDACTED]");
+
+  const bot = projects.create({ name: "Outlook reader" });
+  B.setBot(bot.id, { mail: [a.id] });
+  assert.match(await M.toolList(bot.id, { account: "Live" }), /uid 7/);
+  assert.equal(refreshes, 0, "the token from the sign-in is used while it lasts");
+  M.dropMailTokens();
+  assert.match(await M.toolList(bot.id, { account: "Live" }), /uid 7/);
+  assert.equal(refreshes, 1);
+  assert.ok(calls.includes("login outlook.office365.com tom@live.co.uk pw:24"), "signed in with the renewed token");
+  assert.deepEqual(M.mailSecrets().filter((x) => x.startsWith("refresh-token")), ["refresh-token-rotated-1"], "the old refresh token is dropped for the new one");
+  // Microsoft stops accepting the saved sign-in: said plainly, nothing retried in a loop
+  M.setMailHttp(async () => ({ status: 400, body: { error: "invalid_grant" } }));
+  M.dropMailTokens();
+  await assert.rejects(M.toolList(bot.id, { account: "Live" }), /no longer accepts the saved sign-in[\s\S]*sign in again/);
+  M.removeAccount(a.id);
+  assert.equal(M.microsoftInUse(), false);
+  M.setMailHttp(null);
+});

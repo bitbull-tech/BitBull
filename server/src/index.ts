@@ -59,7 +59,7 @@ import { alphaModel, jobsFor, poundFor, ROLE_INFO, ROLES, setPound } from "./pou
 import { botFor, castFor, dogsTaken, DOGS, isBot, setBot, unsetBot } from "./bots.js";
 import { createImported, EXPORT_PROMPT, parseExport } from "./botImport.js";
 import { ensureChief } from "./botTeam.js";
-import { addAccount, decideDraft, MailError, mailHostOpen, mailState, removeAccount, testAccount } from "./mail.js";
+import { addAccount, decideDraft, MailError, mailHostOpen, mailState, dropMailTokens, microsoftSignIn, removeAccount, startMicrosoft, testAccount } from "./mail.js";
 import { benchState, startBench } from "./houndBench.js";
 import { disconnect as saygmDisconnect, finishConnect as saygmFinish, SAYGM_CALLBACK, saygmConnectState, startConnect as saygmConnect } from "./saygmConnect.js";
 import { probeModel } from "./modelProbe.js";
@@ -862,7 +862,7 @@ const mailFail = (c: Context, e: unknown) => {
 app.get("/api/mail", (c) => c.json(mailState()));
 app.post("/api/mail/accounts", async (c) => {
   const body = z
-    .object({ label: z.string().max(60).optional(), address: z.string().max(255), provider: z.enum(["gmail", "krystal", "other"]), host: z.string().max(253).optional(), user: z.string().max(255).optional(), password: z.string().max(256) })
+    .object({ label: z.string().max(60).optional(), address: z.string().max(255), provider: z.enum(["gmail", "krystal", "other", "microsoft"]), host: z.string().max(253).optional(), user: z.string().max(255).optional(), password: z.string().max(256) })
     .parse(await c.req.json());
   try {
     await addAccount(body);
@@ -871,6 +871,21 @@ app.post("/api/mail/accounts", async (c) => {
     return mailFail(c, e);
   }
 });
+// Outlook.com, Hotmail, Live: sign in at Microsoft with a code; BitBull never sees a password (mail.ts)
+app.post("/api/mail/microsoft/start", async (c) => {
+  const body = z.object({ address: z.string().max(255), label: z.string().max(60).optional(), clientId: z.string().max(60) }).parse(await c.req.json());
+  try {
+    const s = await startMicrosoft(body);
+    return c.json({ signIn: s }, 201);
+  } catch (e) {
+    return mailFail(c, e);
+  }
+});
+app.get("/api/mail/microsoft/:id", (c) => {
+  const s = microsoftSignIn(c.req.param("id"));
+  return s ? c.json({ signIn: s, ...(s.status === "done" ? { state: mailState() } : {}) }) : c.json({ error: "That sign-in is no longer in progress. Start again." }, 404);
+});
+
 app.delete("/api/mail/accounts/:id", (c) => {
   removeAccount(c.req.param("id"));
   return c.json(mailState());
@@ -1215,6 +1230,7 @@ app.post("/api/vault/unlock", async (c) => {
   return c.json({ unlocked: true, keys: vaultKeys(), moved });
 });
 app.post("/api/vault/lock", async (c) => {
+  dropMailTokens();
   lockVault();
   reloadConfig();
   resetDitto();

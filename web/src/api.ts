@@ -64,9 +64,21 @@ export interface MailDraft {
   status: 'pending' | 'saved' | 'declined'
   createdAt: number
 }
+/** A Microsoft sign-in under way: the code to type at Microsoft's page */
+export interface MsSignIn {
+  id: string
+  address: string
+  status: 'waiting' | 'done' | 'failed'
+  userCode: string
+  verificationUri: string
+  expiresAt: number
+  error?: string
+}
 export interface MailState {
   vault: 'locked' | 'unlocked'
-  providers: { id: string; label: string; host: string; help: string }[]
+  providers: { id: string; label: string; host: string; help: string; oauth?: boolean }[]
+  /** the owner's Microsoft app registration, remembered from the last sign-in */
+  microsoftClientId?: string
   accounts: { id: string; label: string; address: string; provider: string; host: string; hasPassword: boolean; lastOkAt?: number; lastError?: string; bots: string[] }[]
   drafts: MailDraft[]
 }
@@ -783,6 +795,8 @@ export const api = {
   setBot: (id: string, b: Partial<BotMeta>) => req<{ project: Project }>(`/api/projects/${id}/bot`, { method: 'PUT', body: JSON.stringify(b) }),
   mail: () => req<MailState>('/api/mail'),
   mailAdd: (v: { provider: string; address: string; password: string; host?: string; label?: string }) => req<MailState>('/api/mail/accounts', { method: 'POST', body: JSON.stringify(v) }),
+  mailMicrosoftStart: (v: { address: string; clientId: string; label?: string }) => req<{ signIn: MsSignIn }>('/api/mail/microsoft/start', { method: 'POST', body: JSON.stringify(v) }),
+  mailMicrosoftStatus: (id: string) => req<{ signIn: MsSignIn; state?: MailState }>(`/api/mail/microsoft/${id}`),
   mailRemove: (id: string) => req<MailState>(`/api/mail/accounts/${id}`, { method: 'DELETE' }),
   mailTest: (id: string) => req<{ ok: boolean; text: string; state: MailState }>(`/api/mail/accounts/${id}/test`, { method: 'POST' }),
   mailDraft: (id: string, action: 'save' | 'decline', edit?: { to?: string[]; subject?: string; body?: string }) =>
