@@ -18,6 +18,8 @@ import { FolderMenu } from './FolderMenu'
 import { BrandMark } from './BrandMark'
 import { getBrand } from './brand'
 import mascot from './assets/bitbull-arms-folded.webp'
+import { dogOf } from './Bots'
+import { startersFor } from './botStarters'
 
 /** Long text pasted into the composer is sent as this attachment (server/src/pasted.ts). */
 const PASTED_NAME = 'pasted-text.txt'
@@ -458,7 +460,17 @@ export function Chat({
       >
         {empty ? (
           <div className="hero">
-            {project ? (
+            {project?.bot ? (
+              // a bot's own dog stands beside its name
+              <div className="hero-intro">
+                <img className="hero-mascot" src={dogOf(project.bot.dog).full} alt="" draggable={false} />
+                <div className="hero-copy">
+                  <p className="hero-greet">{project.bot.chief ? 'Alpha Dog' : project.bot.title && project.bot.title !== project.name ? project.bot.title : 'BitBull Bot'}</p>
+                  <h1>{project.name}</h1>
+                  <p>{project.description || 'Tell it what you need. It works within what you have ticked for it.'}</p>
+                </div>
+              </div>
+            ) : project ? (
               <>
                 <div className={`hero-mark pc-${project.color}`}>{project.name.slice(0, 2).toUpperCase()}</div>
                 <h1>{project.name}</h1>
@@ -486,7 +498,7 @@ export function Chat({
                   <span>Give each job in this project its own model: one dog plans and hands out the work, others code, review, test and research.</span>
                 </button>
               )}
-              {(project ? PROJECT_SUGGESTIONS : SUGGESTIONS).map((s) => (
+              {(project?.bot ? startersFor(project) : project ? PROJECT_SUGGESTIONS : SUGGESTIONS).map((s) => (
                 <button
                   key={s.title}
                   className="suggest-card"

@@ -78,14 +78,15 @@ These are the CSS variables the whole UI is built from — the same names as in
 |---|---|
 | Surfaces | `bg` `bg-tint-1` `bg-tint-2` `panel` `panel-2` `code-bg` |
 | Ink | `text` `text-2` `muted` `line` `line-2` `hover` |
-| Accent | `accent` `accent-2` `accent-soft` `accent-text` `user` `user-text` |
-| Sidebar | `side` `side-2` `side-text` `side-text-2` `side-muted` `side-line` `side-hover` `side-accent` `side-accent-text` |
+| Accent | `accent` `accent-2` `accent-soft` `accent-text` `accent-ink` `user` `user-text` |
+| Sidebar | `side` `side-2` `side-text` `side-text-2` `side-muted` `side-line` `side-hover` `side-accent` `side-accent-text` `side-accent-ink` |
 | States | `ok` `bad` `warn` |
 | Shape | `radius` `radius-sm` `radius-lg` `shadow` `shadow-lg` |
 | Type | `font` `display` `serif` `mono` |
 
 Two things worth knowing:
 
+- **`accent-ink` is the accent used as writing** (links, ticks) on the page itself, and `side-accent-ink` the same in the sidebar. Leave them out and the accent is used. Set them when the accent is a fill too pale or too dark to read as text.
 - **`accent-text` is the colour drawn *on* the accent**, so change it with `accent`. A dark
   accent wants white text; a yellow one wants near-black.
 - **The sidebar is dark in both themes by default.** It re-declares the surface tokens for its own

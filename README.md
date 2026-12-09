@@ -546,7 +546,7 @@ deployed. `docs/brand.example.json` is a starting point and
 [docs/BRANDING.md](docs/BRANDING.md) lists every token you can override. Settings →
 Appearance shows what is in force.
 
-**Colours.** Settings → Appearance has ready-made schemes and four colours you can set for each of light and dark: background, sidebar, accent (buttons and links) and a second colour (the sidebar's button, highlights). Until you pick one, BitBull uses **Pastel Primaries**: soft blue, red and yellow on neutral greys. Pastel Sky, Rose and Sun lean on one colour each, and **Classic** is the original gold-and-paper look. Text, panels and lines are worked out from what you pick, and an accent is deepened or lifted where it has to be read as text.
+**Colours.** Settings → Appearance has ready-made schemes and four colours you can set for each of light and dark: background, sidebar, accent (buttons and links) and a second colour (the sidebar's button, highlights). Until you pick one, BitBull uses **Pastel Primaries**: soft blue, red and yellow on neutral greys. Pastel Sky, Rose and Sun lean on one colour each, and **Classic** is the original gold-and-paper look. Text, panels and lines are worked out from what you pick so that writing always reads on what is behind it: a blue or red you pick is deepened until white writing reads on it as a button, a yellow stays light and takes dark writing, and links use the colour deepened or lifted for the page they sit on. Every built-in scheme meets 4.5:1 for writing in both themes.
 
 ## Export a chat
 
@@ -658,6 +658,8 @@ The switch at the top left flips between **BitBull** (the coder and productivity
 | Subagents, the Pound | Never. |
 | Integrations, GitHub token | None until you tick each one for that bot, like any project. |
 | Runs | While BitBull is running on your PC. |
+
+A bot's opening screen shows its own dog and four starting points for the job it does (triage for a mail bot, a market brief for Trading Ops, and so on), with the model suggestion box as on any chat.
 
 ### The Alpha Dog
 

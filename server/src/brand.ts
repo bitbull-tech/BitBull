@@ -15,8 +15,8 @@ import { record } from "./activity.js";
 export const BRAND_TOKENS = [
   "bg", "bg-tint-1", "bg-tint-2", "panel", "panel-2", "code-bg",
   "text", "text-2", "muted", "line", "line-2", "hover",
-  "accent", "accent-2", "accent-soft", "accent-text", "user", "user-text",
-  "side", "side-2", "side-text", "side-text-2", "side-muted", "side-line", "side-hover", "side-accent", "side-accent-text",
+  "accent", "accent-2", "accent-soft", "accent-text", "accent-ink", "user", "user-text",
+  "side", "side-2", "side-text", "side-text-2", "side-muted", "side-line", "side-hover", "side-accent", "side-accent-text", "side-accent-ink",
   "ok", "bad", "warn",
   "radius", "radius-sm", "radius-lg", "shadow", "shadow-lg",
   "font", "display", "serif", "mono",
