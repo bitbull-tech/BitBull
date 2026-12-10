@@ -45,6 +45,9 @@ for ($i = 0; $i -lt 30; $i++) {
   if ($LASTEXITCODE -eq 0) { $dockerUp = $true; break }
 }
 if ($dockerUp) {
+  # Without name lookups in the distro BitBull starts but can reach nothing (WSL's DNS relay can
+  # stop answering behind a VPN). Check, fix if broken; never stop the start over it.
+  try { & (Join-Path $PSScriptRoot "ensure-dns.ps1") -Distro $Distro -Quiet } catch { Write-Host "DNS check: $($_.Exception.Message)" -ForegroundColor Yellow }
   # The data folder is owned by the container's remapped uid; make it traversable so Explorer
   # (\\wsl.localhost, which reads as the distro's default user) can open it. Files inside keep
   # their own modes (settings.local.json and vault.json stay 600).

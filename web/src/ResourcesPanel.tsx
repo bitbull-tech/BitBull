@@ -6,10 +6,16 @@
  *
  * It only shows and points: every permission is still given where it was before (a box on this
  * PC for folders, Settings for the rest).
+ *
+ * A bot (BitBull Bots) is resourced differently from a project, so its panel is its own: the dog
+ * and its model, the mailboxes and calendars it was given, what is waiting for the owner's yes,
+ * and each thing it can and can't reach. The project-only sections it has no use for (clones
+ * without a shell, integrations and web addresses when it is sealed) are left out.
  */
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { api, type FileEntry, type LinkedFolder, type NetworkState, type Project, type RepoInfo } from './api'
-import { IconBranch, IconChevronRight, IconFile, IconFolder, IconLock, IconPlus, IconRefresh, IconX } from './icons'
+import { api, type FileEntry, type LinkedFolder, type MailState, type Model, type NetworkState, type Project, type RepoInfo } from './api'
+import { dogOf } from './Bots'
+import { IconBranch, IconCheck, IconChevronRight, IconFile, IconFolder, IconLock, IconPlus, IconRefresh, IconX } from './icons'
 import { grantFolder, grantFor, helperStatus, isMac, linkFolderFor, linkProgress, onThisPc, refreshFolder, revokeFolder, type HelperLink } from './linkHelper'
 
 const KEY = 'bitbull.resources.open'
@@ -46,6 +52,191 @@ function Section({ title, count, children, action }: { title: string; count?: nu
   )
 }
 
+/** One thing a bot can or can't do, said in a line. */
+function Can({ on, label, children }: { on: boolean; label: string; children: ReactNode }) {
+  return (
+    <div className={`res-can ${on ? 'on' : 'off'}`}>
+      <span className="res-can-mark" aria-hidden="true">{on ? <IconCheck size={12} /> : <IconX size={12} />}</span>
+      <div>
+        <b>{label}</b> <span className="res-can-state">{on ? 'on' : 'off'}</span>
+        <div className="res-sub">{children}</div>
+      </div>
+    </div>
+  )
+}
+
+/** What a bot is working with: the same facts its turns are held to (server/src/bots.ts botLimits). */
+function BotResources({
+  project,
+  mail,
+  bots,
+  models,
+  onOpenMail,
+  onOpenBot,
+  onOpenChat,
+}: {
+  project: Project
+  mail: MailState | null
+  bots: Project[]
+  models: Model[]
+  onOpenMail: () => void
+  onOpenBot: (p: Project) => void
+  onOpenChat: (p: Project) => void
+}) {
+  const b = project.bot!
+  const boxIds = b.mail ?? []
+  const calIds = b.calendar ?? []
+  // a bot with a mailbox or a calendar is sealed, and so is the Alpha Dog: nothing to reach out with
+  const sealed = boxIds.length > 0 || calIds.length > 0
+  const closed = sealed || !!b.chief
+  const why = b.chief ? 'the Alpha Dog hands work on and reaches nothing itself' : 'a bot that reads mail or calendars has no way to carry them out'
+  const account = (id: string) => mail?.accounts.find((a) => a.id === id)
+  const modelName = b.model ? (models.find((m) => m.id === b.model)?.name ?? b.model) : null
+  const drafts = (mail?.drafts ?? []).filter((d) => d.status === 'pending' && d.bot === project.name)
+  const changes = (mail?.calendar?.changes ?? []).filter((c) => c.status === 'pending' && c.bot === project.name)
+  const waiting = drafts.length + changes.length
+  const team = bots.filter((p) => p.id !== project.id)
+  const locked = mail?.vault === 'locked'
+  const edit = (
+    <button className="link small" onClick={() => onOpenBot(project)}>
+      change
+    </button>
+  )
+  const box = (id: string, cal: boolean) => {
+    const a = account(id)
+    const working = a && (cal ? a.calendar === 'graph' : a.hasPassword) && !a.lastError
+    return (
+      <div className="res-item" key={id}>
+        <div className="res-line">
+          <b>{a ? a.label : 'Removed'}</b>
+          {a ? locked ? <span className="pill warn">vault locked</span> : working ? <span className="pill ok">connected</span> : <span className="pill bad">{cal && a.calendar !== 'graph' ? 'not signed in' : 'needs attention'}</span> : <span className="pill bad">gone</span>}
+        </div>
+        <div className="res-sub mono">{a ? a.address : `This ${cal ? 'calendar' : 'mailbox'} was removed from BitBull.`}</div>
+        {a?.lastError && !locked && <div className="res-sub error">{a.lastError}</div>}
+      </div>
+    )
+  }
+  return (
+    <>
+      <section className="res-bot">
+        <img className="res-bot-dog" src={dogOf(b.dog).head} width={46} height={46} alt="" draggable={false} />
+        <div className="res-bot-who">
+          <div className="res-line">
+            <b>{project.name}</b>
+            {b.chief && <span className="bots-alpha-tag">Alpha</span>}
+          </div>
+          {b.title && <div className="res-sub">{b.title}</div>}
+          <div className="res-sub" title="New chats, schedules and jobs the Alpha Dog hands this bot start on this model">
+            Model: <b className="res-model">{modelName ?? "BitBull's default"}</b>
+          </div>
+        </div>
+        <button className="btn sm" onClick={() => onOpenBot(project)}>
+          Bot settings
+        </button>
+      </section>
+
+      {(waiting > 0 || sealed) && (
+        <Section
+          title="Waiting for you"
+          count={waiting}
+          action={
+            <button className="link small" onClick={onOpenMail}>
+              review
+            </button>
+          }
+        >
+          {waiting ? (
+            <>
+              {drafts.map((d) => (
+                <div className="res-line res-file" key={d.id}>
+                  <span className="pill warn">draft</span>
+                  <span>{d.subject || '(no subject)'}</span>
+                </div>
+              ))}
+              {changes.map((c) => (
+                <div className="res-line res-file" key={c.id}>
+                  <span className="pill warn">{c.action === 'create' ? 'new event' : c.action === 'delete' ? 'delete event' : 'change event'}</span>
+                  <span>{c.subject || '(no title)'}</span>
+                </div>
+              ))}
+            </>
+          ) : (
+            <p className="muted small">Nothing. Drafts and calendar changes this bot writes up appear here until you approve or decline them.</p>
+          )}
+        </Section>
+      )}
+
+      {b.chief && (
+        <Section title="Its team" count={team.length}>
+          {team.length ? (
+            team.map((p) => (
+              <button type="button" className="res-mate" key={p.id} onClick={() => onOpenChat(p)} title={`Open a chat with ${p.name}`}>
+                <img className="bot-row-dog" src={dogOf(p.bot?.dog).head} width={22} height={22} alt="" draggable={false} />
+                <span className="res-mate-name">{p.name}</span>
+                <span className="res-sub">{p.bot?.model ? (models.find((m) => m.id === p.bot?.model)?.name ?? p.bot.model) : 'default model'}</span>
+              </button>
+            ))
+          ) : (
+            <p className="muted small">No other bots yet. Ask the Alpha Dog to set one up, or add one from BitBull Bots.</p>
+          )}
+          <p className="muted small">The Alpha Dog hands a job to the bot it belongs to, and each one works within its own limits and on its own model.</p>
+        </Section>
+      )}
+
+      {/* the Alpha Dog reads no mail itself: its team does */}
+      {(!b.chief || boxIds.length > 0) && <Section title="Mailboxes" count={boxIds.length} action={edit}>
+        {boxIds.length ? (
+          <>
+            {boxIds.map((id) => box(id, false))}
+            <p className="muted small">Reads, and writes drafts for your approval. It can't send, delete or mark as read.</p>
+          </>
+        ) : (
+          <p className="muted small">None. Tick the mailboxes this bot may read in its settings.</p>
+        )}
+      </Section>}
+
+      {(!b.chief || calIds.length > 0) && <Section title="Calendars" count={calIds.length} action={edit}>
+        {calIds.length ? (
+          <>
+            {calIds.map((id) => box(id, true))}
+            <p className="muted small">Reads, and proposes changes for your approval. Nothing is created, moved or deleted until you say yes.</p>
+          </>
+        ) : (
+          <p className="muted small">None. Tick the calendars this bot may read in its settings.</p>
+        )}
+        {mail === null ? null : (
+          <button className="link small res-add" onClick={onOpenMail}>
+            Mail and calendar sign-ins
+          </button>
+        )}
+      </Section>}
+
+      {b.chief ? (
+        <Section title="What it can reach">
+          <p className="muted small">Its team, and nothing else. The Alpha Dog hands work on: it has no web, no commands, no memory writes and no integrations of its own, so nothing it is told from a mailbox or a web page can be carried out by it.</p>
+          <p className="muted small">Never, for any bot: your Chrome and the apps on this PC, wallets, brokers and banks.</p>
+        </Section>
+      ) : (
+      <Section title="What it can reach" action={edit}>
+        <Can on={b.web && !closed} label="Web">
+          {b.web && !closed ? 'Reads pages and searches, through the allowed addresses below.' : closed ? `Off: ${why}.` : 'Not ticked for this bot.'}
+        </Can>
+        <Can on={!!b.taostats && !closed} label="Taostats">
+          {b.taostats && !closed ? 'Reads Bittensor data. BitBull makes the calls; the bot never sees the key.' : closed ? `Off: ${why}.` : 'Not ticked for this bot.'}
+        </Can>
+        <Can on={b.shell && !closed} label="Commands">
+          {b.shell && !closed ? 'Runs commands in the sandbox.' : closed ? `Off: ${why}.` : 'No shell: it reads and writes its own files only.'}
+        </Can>
+        <Can on={!closed} label="Memory and integrations">
+          {closed ? `Off: ${why}.` : project.integrations.length ? `Ditto memory, and ${project.integrations.join(', ')}.` : 'Ditto memory. No integrations are switched on for this bot.'}
+        </Can>
+        <p className="muted small">Never, for any bot: your Chrome and the apps on this PC, wallets, brokers and banks.</p>
+      </Section>
+      )}
+    </>
+  )
+}
+
 const few = <T,>(list: T[], n = 6) => ({ shown: list.slice(0, n), more: Math.max(0, list.length - n) })
 
 export function ResourcesPanel({
@@ -55,7 +246,21 @@ export function ResourcesPanel({
   onOpenRepos,
   onOpenFiles,
   onOpenSettings,
+  mail = null,
+  bots = [],
+  models = [],
+  onOpenMail,
+  onOpenBot,
+  onOpenChat,
 }: {
+  /** for a bot: its mailboxes and calendars, and what is waiting for the owner */
+  mail?: MailState | null
+  /** every bot, for the Alpha Dog's team */
+  bots?: Project[]
+  models?: Model[]
+  onOpenMail?: () => void
+  onOpenBot?: (p: Project) => void
+  onOpenChat?: (p: Project) => void
   project: Project | null
   /** changes when a turn ends, so repos and uploads are read again */
   version: number
@@ -66,7 +271,12 @@ export function ResourcesPanel({
 }) {
   const pid = project?.id ?? 'general'
   const scope = project?.id ?? null
-  const here = project ? `this project` : 'the general workspace'
+  const bot = project?.bot ?? null
+  // what a bot's turns are held to (bots.ts botLimits): sealed with a mailbox or calendar, and the Alpha Dog reaches nothing
+  const botClosed = !!bot && ((bot.mail?.length ?? 0) > 0 || (bot.calendar?.length ?? 0) > 0 || !!bot.chief)
+  const botShell = !!bot && bot.shell && !botClosed
+  const botWeb = !!bot && bot.web && !botClosed
+  const here = bot ? 'this bot' : project ? `this project` : 'the general workspace'
   const [links, setLinks] = useState<LinkedFolder[] | null>(null)
   const [helper, setHelper] = useState<{ links: HelperLink[]; caps: string[] } | null>(null)
   const [repos, setRepos] = useState<RepoInfo[]>([])
@@ -159,6 +369,8 @@ export function ResourcesPanel({
         </button>
       </div>
 
+      {bot && project && <BotResources project={project} mail={mail} bots={bots} models={models} onOpenMail={onOpenMail ?? (() => {})} onOpenBot={onOpenBot ?? (() => {})} onOpenChat={onOpenChat ?? (() => {})} />}
+
       <Section title="Linked folders" count={mine.length}>
         {links === null ? (
           <p className="muted small">Loading…</p>
@@ -198,7 +410,7 @@ export function ResourcesPanel({
                   </div>
                   {onThisPc() && helper && (
                     <div className="res-actions">
-                      {!g?.write && canGrant && (
+                      {!g?.write && canGrant && !botClosed && (
                         <button
                           className="btn sm"
                           disabled={!!busy}
@@ -265,6 +477,7 @@ export function ResourcesPanel({
             ) : (
               <p className="muted small">{onThisPc() ? 'The link helper on this PC is not answering, so folders can\'t be linked or changed right now. Open the BitBull app or run start.ps1.' : 'Open BitBull on the computer it runs on to link a folder.'}</p>
             )}
+            {botClosed && mine.length > 0 && <p className="muted small">Read-only for this bot: {bot?.chief ? 'the Alpha Dog changes nothing itself' : 'a bot with mail or calendars can\'t change a folder'}.</p>}
             {oldHelper && mine.length > 0 && <p className="small error">The link helper running on this PC is older than this BitBull, so changes can't be allowed yet. Press Start in the launcher (or run start.ps1) to replace it.</p>}
             {busy && <p className="small fm-busy">{busy}</p>}
             {note && <p className={`small ${note.ok ? 'muted' : 'error'}`}>{note.text}</p>}
@@ -272,7 +485,7 @@ export function ResourcesPanel({
         )}
       </Section>
 
-      <Section
+      {(!bot || botShell) && <Section
         title="Repositories"
         count={repos.length}
         action={
@@ -296,7 +509,7 @@ export function ResourcesPanel({
         ) : (
           <p className="muted small">No clones in this workspace. Add one from Repositories.</p>
         )}
-      </Section>
+      </Section>}
 
       <Section
         title="Uploads"
@@ -322,7 +535,7 @@ export function ResourcesPanel({
         )}
       </Section>
 
-      <Section
+      {!bot && <Section
         title="Integrations"
         count={project ? project.integrations.length : undefined}
         action={
@@ -347,9 +560,9 @@ export function ResourcesPanel({
           <p className="muted small">None: integrations are switched on per project, and chats outside a project have none.</p>
         )}
         <p className="muted small">SayGM (models) and Ditto (memory, and Ditto Router's models when connected) are the only ones on everywhere.</p>
-      </Section>
+      </Section>}
 
-      <Section title="Skills" count={skills.length}>
+      {(!bot || botShell) && <Section title="Skills" count={skills.length}>
         {sk.shown.length ? (
           <>
             <div className="res-chips">
@@ -364,9 +577,9 @@ export function ResourcesPanel({
         ) : (
           <p className="muted small">No skills installed.</p>
         )}
-      </Section>
+      </Section>}
 
-      <Section
+      {(!bot || botWeb) && <Section
         title="Allowed web addresses"
         count={approved.length}
         action={
@@ -387,8 +600,8 @@ export function ResourcesPanel({
         ) : (
           <p className="muted small">None beyond the built-in list{net ? ` (${net.allowlist.length} addresses)` : ''}.</p>
         )}
-        <p className="muted small">These apply to every project.</p>
-      </Section>
+        <p className="muted small">These apply to every project{bot ? ' and bot' : ''}.</p>
+      </Section>}
     </aside>
   )
 }

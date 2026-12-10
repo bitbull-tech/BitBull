@@ -331,7 +331,8 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
     load()
     const t = setInterval(load, 30_000)
     return () => clearInterval(t)
-  }, [mode])
+    // resVersion: a bot's turn just ended, and it may have written a draft or proposed a change
+  }, [mode, resVersion])
   // "Open Mail settings" in a bot's reply (Chat.tsx MdLink)
   useEffect(() => {
     const open = () => setMailOpen(true)
@@ -1151,10 +1152,16 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
               onOpenRepos={() => setReposFor(currentProject ?? 'general')}
               onOpenFiles={() => setFilesFor(currentProject ?? 'general')}
               onOpenSettings={() => setSettingsOpen(true)}
+              mail={mail}
+              bots={botProjects}
+              models={models}
+              onOpenMail={() => setMailOpen(true)}
+              onOpenBot={(p) => setBotDialog(p)}
+              onOpenChat={(p) => newChat(p.id)}
             />
           ) : (
             // folded away: a slim tab in the right margin, under the top row
-            <button className="res-rail" title="Resources: the folders, repos, uploads, integrations and skills this project is working with" aria-label="Show resources" onClick={() => toggleRes(true)}>
+            <button className="res-rail" title={currentProject?.bot ? 'Resources: the mailboxes, calendars and tools this bot is working with' : 'Resources: the folders, repos, uploads, integrations and skills this project is working with'} aria-label="Show resources" onClick={() => toggleRes(true)}>
               <IconFolder size={14} />
               <span>Resources</span>
             </button>

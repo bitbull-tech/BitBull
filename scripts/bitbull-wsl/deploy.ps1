@@ -21,6 +21,10 @@ foreach ($n in $items) {
 }
 $quotedItems = ($items | ForEach-Object { '"{0}"' -f $_ }) -join ' '
 
+# A build needs name lookups inside the distro. WSL's DNS relay can stop answering (a VPN is the
+# usual cause), and then the build hangs for minutes and fails with EAI_AGAIN. Check first; fix if broken.
+& (Join-Path $PSScriptRoot "ensure-dns.ps1") -Distro $Distro -Quiet
+
 Write-Host "==> Copying code into $Distro" -ForegroundColor Cyan
 # cmd's pipe keeps the tar stream binary-safe (Windows PowerShell's doesn't)
 $unpack = "rm -rf ~/BitBull.new && mkdir ~/BitBull.new && tar -xf - -C ~/BitBull.new && sed -i 's/\r`$//' ~/BitBull.new/.env ~/BitBull.new/egress/* && rm -rf ~/BitBull && mv ~/BitBull.new ~/BitBull"

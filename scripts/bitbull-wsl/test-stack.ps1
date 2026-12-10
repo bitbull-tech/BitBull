@@ -108,6 +108,10 @@ if ($Down -or $Destroy) {
   return
 }
 
+# A build needs name lookups inside the distro; WSL's DNS relay can stop answering (a VPN is the
+# usual cause). Check first; fix if broken. See ensure-dns.ps1.
+& (Join-Path $PSScriptRoot "ensure-dns.ps1") -Distro $Distro -Quiet
+
 Write-Host "==> Copying this checkout into $dir" -ForegroundColor Cyan
 $items = Get-ChildItem -Force -LiteralPath $Repo |
   Where-Object { $_.Name -notin @("data", "node_modules", "dist", ".git") } |
