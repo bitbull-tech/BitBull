@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { api, clearToken, getToken, setToken, Unauthorized, type AppConfig, type EngineId, type Model, type Project, type Session, type Status, type Swarm, type MailState } from './api'
+import { api, clearToken, getToken, setToken, Unauthorized, type AppConfig, type EngineId, type Model, type Project, type Session, type Status, type Swarm, type MailState, type DiscordState } from './api'
 import { getBrand } from './brand'
 import { BrandMark } from './BrandMark'
 import { Chat } from './Chat'
@@ -10,6 +10,7 @@ import { IconChevronRight, IconBranch, IconFolder, IconFolderMove, IconMenu, Ico
 import { ProjectDialog } from './ProjectDialog'
 import { BotDialog, BotImportDialog, BotsHome, dogOf, ModeSwitch, type Mode } from './Bots'
 import { MailDialog } from './Mail'
+import { DiscordDialog } from './Discord'
 import { PoundDialog, POUND_ROLES } from './Pound'
 import { FilesDialog } from './FilesDialog'
 import { HelpDialog, showHelpPage } from './HelpDialog'
@@ -324,10 +325,15 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
   const [botImport, setBotImport] = useState(false)
   const [mailOpen, setMailOpen] = useState(false)
   const [mail, setMail] = useState<MailState | null>(null)
+  const [discordOpen, setDiscordOpen] = useState(false)
+  const [discord, setDiscord] = useState<DiscordState | null>(null)
   // drafts bots have written arrive while you are elsewhere: look now and then while on the Bots side
   useEffect(() => {
     if (mode !== 'bots') return
-    const load = () => void api.mail().then(setMail).catch(() => {})
+    const load = () => {
+      void api.mail().then(setMail).catch(() => {})
+      void api.discord().then(setDiscord).catch(() => {})
+    }
     load()
     const t = setInterval(load, 30_000)
     return () => clearInterval(t)
@@ -1153,6 +1159,8 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
               onOpenFiles={() => setFilesFor(currentProject ?? 'general')}
               onOpenSettings={() => setSettingsOpen(true)}
               mail={mail}
+              discord={discord}
+              onOpenDiscord={() => setDiscordOpen(true)}
               bots={botProjects}
               models={models}
               onOpenMail={() => setMailOpen(true)}
@@ -1236,6 +1244,7 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
           onLogout={onLogout}
           onModelsRefreshed={() => void loadModels()}
           onOpenMail={() => (setSettingsOpen(false), setMailOpen(true))}
+          onOpenDiscord={() => (setSettingsOpen(false), setDiscordOpen(true))}
         />
       )}
       {theatre && swarm && (
@@ -1380,6 +1389,8 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
           onProjectSettings={(p) => (setBotDialog(null), setProjectDialog(p))}
           mail={mail}
           onOpenMail={() => setMailOpen(true)}
+          discord={discord}
+          onOpenDiscord={() => setDiscordOpen(true)}
           models={models}
           onSaved={(p, isNew) => {
             setBotDialog(null)
@@ -1395,6 +1406,7 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
         />
       )}
       {mailOpen && <MailDialog state={mail} onState={setMail} onClose={() => setMailOpen(false)} />}
+      {discordOpen && <DiscordDialog state={discord} onState={setDiscord} onClose={() => setDiscordOpen(false)} />}
       {botImport && (
         <BotImportDialog
           onClose={() => setBotImport(false)}

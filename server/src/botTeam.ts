@@ -33,7 +33,7 @@ export const CHIEF_DEFAULT_INSTRUCTIONS =
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 /** A bot that reads mail or a calendar: private things, strangers' words, and no way out. */
-const sealedBot = (b: BotMeta) => b.mail.length > 0 || b.calendar.length > 0;
+const sealedBot = (b: BotMeta) => b.mail.length > 0 || b.calendar.length > 0 || b.discord.length > 0;
 const bots = () => projects.list().filter((p) => !p.archived_at && botFor(p.id));
 
 /** The Alpha Dog's project, made if there isn't one. An existing bot called Chief of Staff becomes it. */
@@ -53,7 +53,7 @@ export function ensureChief(): string {
 }
 export const isChief = (projectId?: string | null) => !!botFor(projectId)?.chief;
 
-const can = (b: BotMeta) => [b.mail.length ? "reads mail and drafts replies for the owner's approval; nothing else" : "", b.calendar.length ? "reads calendars and proposes changes for the owner's approval; nothing else" : "", b.web ? "web" : "", b.taostats ? "Taostats" : "", b.shell ? "shell" : ""].filter(Boolean).join(", ") || "its own files only";
+const can = (b: BotMeta) => [b.mail.length ? "reads mail and drafts replies for the owner's approval; nothing else" : "", b.calendar.length ? "reads calendars and proposes changes for the owner's approval; nothing else" : "", b.discord.length ? "reads the Discord channels the owner chose; nothing else" : "", b.web ? "web" : "", b.taostats ? "Taostats" : "", b.shell ? "shell" : ""].filter(Boolean).join(", ") || "its own files only";
 
 /** What the Alpha Dog is told about its team, each turn (so a bot made a minute ago is on the list). */
 export function teamGuide(projectId?: string | null): string {
@@ -120,7 +120,7 @@ export function toolCreate(q: { name: string; title?: string; description?: stri
   if (bots().length >= MAX_BOTS) return `There are already ${MAX_BOTS} bots. The owner removes one before another is made.`;
   const p = projects.create({ name, description: String(q.description ?? "").replace(/\s+/g, " ").trim().slice(0, 600), instructions, color: "sky", integrations: [] });
   // The Alpha Dog can give the web and nothing more; the dog is BitBull's casting.
-  const b = setBot(p.id, { title: String(q.title ?? "").slice(0, 80), dog: castFor(name, dogsTaken()).dog, shell: false, web: q.web === true, mail: [], calendar: [], model: "", taostats: false });
+  const b = setBot(p.id, { title: String(q.title ?? "").slice(0, 80), dog: castFor(name, dogsTaken()).dog, shell: false, web: q.web === true, mail: [], calendar: [], discord: [], model: "", taostats: false });
   record({ level: "info", source: "config", message: `The Alpha Dog made a new bot: ${name} (${b.web ? "web" : "no web"}, no shell, no mailbox)` });
   return `Made "${name}" [${can(b)}]. It has no shell, mailbox or connected services: tell the owner they can add those in its settings on the Bots side if the job needs them. You can hand it work now with bots_delegate.`;
 }

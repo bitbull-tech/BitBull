@@ -255,11 +255,16 @@ function check(input: ScheduleInput) {
 
 // ---------- running ----------
 
+/** A watch that found nothing says this, and the owner's phone stays quiet (the run is still in its chat). */
+export const QUIET_REPLY = "NOTHING TO REPORT";
+export const isQuiet = (reply: string) => /^[\s*_`"'.]*nothing to report[\s*_`"'.!]*$/i.test(reply);
+
 /** Said at the top of every scheduled run: nobody is there to approve anything. */
 export const RUN_RULES = (name: string, at: Date) =>
   [
     `[Scheduled run of "${name}", ${at.toISOString().slice(0, 16).replace("T", " ")} UTC. Nobody is watching this run.]`,
     "Do the work below. Don't publish, send, post, delete, spend money or make any change that can't be undone: prepare it and list it under **Waiting for your approval** at the end, so the owner can approve it in this chat. If the workspace has a TEAM.md, run the work as that team. Earlier runs are above in this chat: build on them rather than repeating them. Finish with a short summary of what you did and found.",
+    `If the work below says to speak up only when something needs the owner's attention, and nothing does, reply with exactly ${QUIET_REPLY} and nothing else: that reply stays in this chat and is not sent to the owner's phone.`,
     "",
   ].join("\n");
 
@@ -285,7 +290,10 @@ export function runSchedule(id: string, now = Date.now()): { turnId?: string; sk
   // the result goes to the owner's phone when they asked for that; a run nobody is paired for just stays in its chat
   if (s.telegram) {
     void collectTurn(turnId)
-      .then(({ events, status }) => notifyOwner(`⏰ ${s.name}\n\n${replyText(events, status)}`))
+      .then(({ events, status }) => {
+        const reply = replyText(events, status);
+        return isQuiet(reply) ? false : notifyOwner(`⏰ ${s.name}\n\n${reply}`);
+      })
       .catch(() => {});
   }
   return { turnId };

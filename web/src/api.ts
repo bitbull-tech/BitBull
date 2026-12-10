@@ -48,6 +48,8 @@ export interface BotMeta {
   mail: string[]
   /** calendars it may read and propose changes to; sealed the same way */
   calendar?: string[]
+  /** Discord channels it may read (watched-channel ids); sealed the same way */
+  discord?: string[]
   /** may read Bittensor data from Taostats through BitBull */
   taostats?: boolean
   /** the model this bot runs on ('' = BitBull's default) */
@@ -55,6 +57,20 @@ export interface BotMeta {
   /** the Alpha Dog: your first contact, which hands work to the others */
   chief?: boolean
   source?: 'grok'
+}
+/** Discord watching (server/src/discord.ts): the owner's own Discord bot and the channels it watches. Never the token. */
+export interface DiscordState {
+  vault: 'locked' | 'unlocked'
+  connected: boolean
+  bot: { id: string; name: string } | null
+  invite: string | null
+  channels: { id: string; channelId: string; name: string; guildId: string; guild: string; lastOkAt?: number; lastError?: string; bots: string[] }[]
+}
+export interface DiscordGuild {
+  id: string
+  name: string
+  channels: { id: string; name: string; kind: 'text' | 'announcements' }[]
+  error?: string
 }
 /** Mail for bots (server/src/mail.ts) */
 export interface MailDraft {
@@ -826,6 +842,11 @@ export const api = {
   calendarConnect: (id: string) => req<{ signIn: MsSignIn }>(`/api/calendar/${id}/connect`, { method: 'POST' }),
   calendarDisconnect: (id: string) => req<MailState>(`/api/calendar/${id}`, { method: 'DELETE' }),
   calendarChange: (id: string, action: 'approve' | 'decline') => req<MailState>(`/api/calendar/changes/${id}`, { method: 'POST', body: JSON.stringify({ action }) }),
+  discord: () => req<DiscordState>('/api/discord'),
+  discordToken: (token: string) => req<DiscordState>('/api/discord/token', { method: 'POST', body: JSON.stringify({ token }) }),
+  discordRemove: () => req<DiscordState>('/api/discord/token', { method: 'DELETE' }),
+  discordAvailable: () => req<{ guilds: DiscordGuild[] }>('/api/discord/available'),
+  discordChannels: (channels: string[]) => req<DiscordState>('/api/discord/channels', { method: 'PUT', body: JSON.stringify({ channels }) }),
   mailAdd: (v: { provider: string; address: string; password: string; host?: string; label?: string }) => req<MailState>('/api/mail/accounts', { method: 'POST', body: JSON.stringify(v) }),
   mailMicrosoftStart: (v: { address: string; clientId?: string; label?: string }) => req<{ signIn: MsSignIn }>('/api/mail/microsoft/start', { method: 'POST', body: JSON.stringify(v) }),
   mailMicrosoftStatus: (id: string) => req<{ signIn: MsSignIn; state?: MailState }>(`/api/mail/microsoft/${id}`),

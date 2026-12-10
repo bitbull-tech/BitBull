@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, type BotDog, type BotMeta, type ImportedBot, type MailState, type Model, type Project } from './api'
+import { api, type BotDog, type BotMeta, type DiscordState, type ImportedBot, type MailState, type Model, type Project } from './api'
 import { ModelSelect } from './Pound'
 import { IconCheck, IconCopy, IconPlus, IconTrash, IconX } from './icons'
 import { PROJECT_COLORS } from './ProjectDialog'
@@ -106,8 +106,13 @@ export function BotDialog({
   onProjectSettings,
   mail,
   onOpenMail,
+  discord,
+  onOpenDiscord,
   models = [],
 }: {
+  /** Discord channels being watched, to tick for this bot */
+  discord?: DiscordState | null
+  onOpenDiscord?: () => void
   /** null = a new bot */
   project: Project | null
   onClose: () => void
@@ -134,7 +139,9 @@ export function BotDialog({
   const [boxes, setBoxes] = useState<string[]>(project?.bot?.mail ?? [])
   const [cals, setCals] = useState<string[]>(project?.bot?.calendar ?? [])
   // a mailbox or a calendar seals the bot: nothing else to reach out with
-  const hasMail = boxes.length > 0 || cals.length > 0
+  const [chans, setChans] = useState<string[]>(project?.bot?.discord ?? [])
+  // ...and so does a Discord channel: every line in it is a stranger's
+  const hasMail = boxes.length > 0 || cals.length > 0 || chans.length > 0
   const chief = !!project?.bot?.chief
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -152,7 +159,7 @@ export function BotDialog({
     setError(null)
     try {
       // dog and web left alone on a new bot = BitBull's casting for that name
-      const meta: Partial<BotMeta> = { title: title.trim(), model: botModel, shell: shell && !hasMail, mail: boxes, calendar: cals, ...(hasMail ? { taostats: false } : taostats !== null ? { taostats } : {}), ...(dog ? { dog } : {}), ...(hasMail ? { web: false } : web !== null ? { web } : {}) }
+      const meta: Partial<BotMeta> = { title: title.trim(), model: botModel, shell: shell && !hasMail, mail: boxes, calendar: cals, discord: chans, ...(hasMail ? { taostats: false } : taostats !== null ? { taostats } : {}), ...(dog ? { dog } : {}), ...(hasMail ? { web: false } : web !== null ? { web } : {}) }
       if (project) {
         await api.updateProject(project.id, { name: name.trim(), description, instructions })
         const r = await api.setBot(project.id, meta)
@@ -246,7 +253,21 @@ export function BotDialog({
                 {mail?.accounts.length ? 'Manage mailboxes…' : 'Add a mailbox for bots to read…'}
               </button>
             )}
-            {hasMail && <small className="pound-warn">A bot that reads mail or a calendar gets nothing else: no web, no Taostats, no shell, no memory and no connected services. Mail and invitations are private and written by strangers, so it is given no way to carry any of it out.</small>}
+            {(discord?.channels ?? []).map((c) => (
+              <label key={c.id} className="int-row">
+                <input type="checkbox" checked={chans.includes(c.id)} onChange={() => setChans((b) => (b.includes(c.id) ? b.filter((x) => x !== c.id) : [...b, c.id]))} />
+                <div>
+                  <b>Discord: #{c.name}</b>
+                  <small>{c.guild}. Read only. It can’t post, reply, react or join anything.</small>
+                </div>
+              </label>
+            ))}
+            {onOpenDiscord && (
+              <button type="button" className="link small bot-more" onClick={onOpenDiscord}>
+                {discord?.channels.length ? 'Manage Discord channels…' : 'Watch Discord channels…'}
+              </button>
+            )}
+            {hasMail && <small className="pound-warn">A bot that reads mail, a calendar or Discord gets nothing else: no web, no Taostats, no shell, no memory and no connected services. What it reads is written by strangers (and mail and invitations are private), so it is given no way to carry any of it out.</small>}
             <label className={`int-row ${hasMail ? 'off' : ''}`}>
               <input type="checkbox" disabled={hasMail} checked={!hasMail && (web ?? false)} onChange={(e) => setWeb(e.target.checked)} />
               <div>
@@ -519,6 +540,7 @@ export function BotsHome({ bots, onOpen, onNew, onImport, onEdit, onMail, drafts
                     {!!p.bot?.mail.length && <span className="pill ok">mail</span>}
                     {!!p.bot?.calendar?.length && <span className="pill ok">calendar</span>}
                     {p.bot?.taostats && <span className="pill ok">Taostats</span>}
+                    {!!p.bot?.discord?.length && <span className="pill ok">Discord</span>}
                     <span className={`pill ${p.bot?.web ? '' : 'muted-pill'}`}>{p.bot?.web ? 'web' : 'no web'}</span>
                     <span className={`pill ${p.bot?.shell ? 'bad' : 'muted-pill'}`}>{p.bot?.shell ? 'shell' : 'no shell'}</span>
                     <button className="link small bots-tile-edit" onClick={(e) => (e.stopPropagation(), onEdit(p))}>Settings</button>

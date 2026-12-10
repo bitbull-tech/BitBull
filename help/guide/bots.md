@@ -61,4 +61,16 @@ A calendar hangs off a mailbox you have added and is connected separately, in th
 - **Changes wait for you.** A bot can't create, move or delete an event. It writes up a proposal, which waits under Mail and calendar showing what it affects, when, and who would be emailed. **Approve** makes that one change; **Decline** drops it. An event with guests makes the calendar email them, so this is also what keeps invitations from going out unasked.
 - **The Alpha Dog** treats a calendar bot like a mail bot: after it has taken that bot's report, the chat can hand work only to mail and calendar bots.
 
-Not built yet: Google and Krystal calendars; a browser of the bot's own for approved sign-ins.
+### Discord: watch chosen channels, read-only
+
+A bot can watch Discord channels and tell you what matters: on demand, as a scheduled digest, or as a regular check that only speaks up when something needs you. Set it up under **Settings → Integrations → Discord watching**.
+
+- **Your own Discord bot, never your login.** You make a free application at discord.com/developers, switch on its Message Content Intent, and paste its bot token into BitBull, where it goes into the vault and is never shown again. BitBull only ever signs in as that bot. It does not use your own Discord account: reading through a personal login breaks Discord's terms and gets accounts banned.
+- **Read-only by construction.** BitBull asks Discord for the bot's servers, their channels and a channel's messages, and nothing else. There is no way to post, reply, react or join, so nothing a message says can make one happen. The invite link asks for View Channel and Read Message History only.
+- **Servers you run:** add the bot and tick the channels.
+- **Servers you only belong to** (a subnet's, say): you can't add a bot there. Make a private server of your own, add the bot to it, then in the other server open an announcement channel and press **Follow**, choosing a channel of yours for its posts to arrive in. BitBull watches them there. Only announcement channels can be followed; ordinary chat in a server you don't run can't be watched.
+- **Which bot sees what.** None, until you tick a watched channel in a bot's settings. A bot that reads Discord is sealed like a mail bot (no web, no shell, no memory, no connected services), because every line it reads is a stranger's. The Alpha Dog treats its report the same way as a mail bot's.
+- **Each thing once.** A bot can ask for what arrived since it last looked, so a check every hour reports a message one time.
+- **Alerts without noise.** Give the bot a schedule with "send the result to Telegram" ticked, and tell it to speak up only when something matters. When nothing does it answers `NOTHING TO REPORT`, and that reply stays in the chat instead of going to your phone. This works for any schedule, not only Discord ones.
+
+Not built yet: watching Telegram groups; Google and Krystal calendars; a browser of the bot's own for approved sign-ins.

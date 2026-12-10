@@ -59,6 +59,7 @@ import { alphaModel, jobsFor, poundFor, ROLE_INFO, ROLES, setPound } from "./pou
 import { botFor, botModel, castFor, dogsTaken, DOGS, isBot, setBot, unsetBot } from "./bots.js";
 import { createImported, EXPORT_PROMPT, parseExport } from "./botImport.js";
 import { ensureChief } from "./botTeam.js";
+import { DiscordError, discordAvailable, discordState, removeDiscord, setDiscordToken, setWatched } from "./discord.js";
 import { calendarState, connectMicrosoftCalendar, decideChange as decideCalendarChange, disconnectCalendar, dropCalendarTokens, setOwnerTz } from "./calendar.js";
 import { addAccount, decideDraft, MailError, mailHostOpen, mailState, dropMailTokens, microsoftSignIn, removeAccount, startMicrosoft, testAccount } from "./mail.js";
 import { benchState, startBench } from "./houndBench.js";
@@ -822,7 +823,7 @@ app.post("/api/projects/:id/ditto-sync", async (c) => {
 /** Deletes the project record only: its chats become unfiled and its workspace folder stays on disk. */
 // ---------- bots (bots.ts): a project with a job, a dog and limits ----------
 // (chief is never set from here: the Alpha Dog is made by BitBull, and setBot keeps the flag it has)
-const BotSchema = z.object({ title: z.string().max(80).optional(), dog: z.enum(DOGS).optional(), shell: z.boolean().optional(), web: z.boolean().optional(), mail: z.array(z.string().max(40)).max(12).optional(), calendar: z.array(z.string().max(40)).max(12).optional(), model: z.string().max(160).optional(), taostats: z.boolean().optional() });
+const BotSchema = z.object({ title: z.string().max(80).optional(), dog: z.enum(DOGS).optional(), shell: z.boolean().optional(), web: z.boolean().optional(), mail: z.array(z.string().max(40)).max(12).optional(), calendar: z.array(z.string().max(40)).max(12).optional(), discord: z.array(z.string().max(40)).max(40).optional(), model: z.string().max(160).optional(), taostats: z.boolean().optional() });
 
 app.post("/api/bots", async (c) => {
   const raw = await c.req.json();
@@ -850,9 +851,46 @@ app.put("/api/projects/:id/bot", async (c) => {
   }
   const before = botFor(p.id);
   const bot = setBot(p.id, { ...(before ?? {}), ...BotSchema.parse(raw) });
-  if (!before || before.shell !== bot.shell || before.web !== bot.web || before.mail.join() !== bot.mail.join())
-    record({ level: bot.shell ? "warn" : "info", source: "config", message: `Bot ${p.name}: ${bot.shell ? "shell allowed" : "no shell"}, ${bot.web ? "web allowed" : "no web"}, ${bot.mail.length ? `${bot.mail.length} mailbox${bot.mail.length === 1 ? "" : "es"} (read and draft)` : "no mail"}` });
+  if (!before || before.shell !== bot.shell || before.web !== bot.web || before.mail.join() !== bot.mail.join() || before.discord.join() !== bot.discord.join())
+    record({ level: bot.shell ? "warn" : "info", source: "config", message: `Bot ${p.name}: ${bot.shell ? "shell allowed" : "no shell"}, ${bot.web ? "web allowed" : "no web"}, ${bot.mail.length ? `${bot.mail.length} mailbox${bot.mail.length === 1 ? "" : "es"} (read and draft)` : "no mail"}${bot.discord.length ? `, ${bot.discord.length} Discord channel${bot.discord.length === 1 ? "" : "s"} (read)` : ""}` });
   return c.json({ project: projectOut(p) });
+});
+
+// ---------- Discord for bots (discord.ts): the owner's own Discord bot, the channels they tick, read-only ----------
+const discordFail = (c: Context, e: unknown) => {
+  if (e instanceof DiscordError) return c.json({ error: e.message }, 400);
+  throw e;
+};
+app.get("/api/discord", (c) => c.json(discordState()));
+app.post("/api/discord/token", async (c) => {
+  const body = z.object({ token: z.string().min(1).max(200) }).parse(await c.req.json());
+  try {
+    await setDiscordToken(body.token);
+    return c.json(discordState());
+  } catch (e) {
+    return discordFail(c, e);
+  }
+});
+app.delete("/api/discord/token", (c) => {
+  removeDiscord();
+  // a bot ticked for a channel that no longer exists reads nothing; its tick is dropped when it is next saved
+  return c.json(discordState());
+});
+app.get("/api/discord/available", async (c) => {
+  try {
+    return c.json({ guilds: await discordAvailable() });
+  } catch (e) {
+    return discordFail(c, e);
+  }
+});
+app.put("/api/discord/channels", async (c) => {
+  const body = z.object({ channels: z.array(z.string().regex(/^\d{15,22}$/)).max(40) }).parse(await c.req.json());
+  try {
+    await setWatched(body.channels);
+    return c.json(discordState());
+  } catch (e) {
+    return discordFail(c, e);
+  }
 });
 
 // ---------- mail for bots (mail.ts): mailboxes the owner adds, drafts the owner approves ----------

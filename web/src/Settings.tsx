@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, type AppConfig, type IntegrationInfo, type IntegrationStatus, type SettingGroup, type SettingRow, type LeadpoetState, type Status, type TelegramState , type MailState } from './api'
+import { api, type AppConfig, type IntegrationInfo, type IntegrationStatus, type SettingGroup, type SettingRow, type LeadpoetState, type Status, type TelegramState , type DiscordState, type MailState } from './api'
 import { IconCheck, IconLogout, IconMonitor, IconMoon, IconRefresh, IconSun, IconX } from './icons'
 import type { ThemePref } from './theme'
 import { applyBrand, DEFAULT_SCHEME, getBrand, PRESETS, type Scheme, type SchemePart } from './brand'
@@ -25,7 +25,10 @@ export function Settings({
   onLogout,
   onModelsRefreshed,
   onOpenMail,
+  onOpenDiscord,
 }: {
+  /** Discord watching has its own window too */
+  onOpenDiscord?: () => void
   cfg: AppConfig
   theme: ThemePref
   setTheme: (t: ThemePref) => void
@@ -37,7 +40,9 @@ export function Settings({
 }) {
   const [tab, setTab] = useState<Tab>('status')
   const [mailboxes, setMailboxes] = useState<MailState | null>(null)
+  const [dc, setDc] = useState<DiscordState | null>(null)
   useEffect(() => {
+    if (tab === 'integrations') void api.discord().then(setDc).catch(() => {})
     if (tab === 'integrations') void api.mail().then(setMailboxes).catch(() => {})
   }, [tab])
   const [ditto, setDitto] = useState(cfg.ditto)
@@ -184,6 +189,25 @@ export function Settings({
                     </div>
                     <button className="btn primary" onClick={onOpenMail}>
                       {mailboxes?.accounts.length ? 'Manage mailboxes' : 'Connect a mailbox'}
+                    </button>
+                  </div>
+                </section>
+              )}
+              {onOpenDiscord && (
+                <section className="int-card" id="int-discord">
+                  <div className="int-head">
+                    <div className={`status-card mini ${dc?.connected ? (dc.vault === 'locked' || dc.channels.some((c) => c.lastError) ? 'warn' : 'ok') : ''}`}>
+                      <span className="pulse" />
+                    </div>
+                    <div className="grow">
+                      <b>Discord watching</b>
+                      <div className="muted small">
+                        BitBull Bots read the Discord channels you choose and report what matters, through a Discord bot of your own. Read-only: nothing is posted, and your own Discord login is never used.{' '}
+                        {dc ? (dc.connected ? `${dc.channels.length} channel${dc.channels.length === 1 ? '' : 's'} watched${dc.vault === 'locked' ? '. Paused: the vault is locked.' : '.'}` : 'Not set up yet.') : ''}
+                      </div>
+                    </div>
+                    <button className="btn primary" onClick={onOpenDiscord}>
+                      {dc?.connected ? 'Manage channels' : 'Set up Discord'}
                     </button>
                   </div>
                 </section>
