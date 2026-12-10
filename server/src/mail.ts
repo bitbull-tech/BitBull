@@ -18,8 +18,11 @@
  * Microsoft mailboxes (Outlook.com, Hotmail, Live) take no password over IMAP any more, so those
  * sign in with Microsoft itself: the owner types a short code at microsoft.com (the device code
  * flow), BitBull gets a token for IMAP and nothing else (no sending scope is asked for), and keeps
- * the refresh token in the vault like a password. The app the sign-in runs as is one the owner
- * registers with Microsoft; BitBull ships none.
+ * the refresh token in the vault like a password. Microsoft only signs people in to a registered
+ * application. BitBull's own registration goes in MS_BUILTIN_CLIENT below (or MAIL_MICROSOFT_CLIENT_ID
+ * in .env); with one set, the owner just signs in. Without one, the owner has to supply an
+ * application ID of their own, which since June 2024 needs an Azure directory: real friction, said
+ * plainly in the form.
  *
  * Mail is hostile input. What a bot gets back is fenced and labelled as information, and headers
  * a draft is built from are stripped of line breaks so a reply can't grow recipients of its own.
@@ -41,7 +44,7 @@ export const PROVIDERS = {
     label: "Outlook.com, Hotmail, Live",
     host: "outlook.office365.com",
     oauth: true,
-    help: "Signs in with Microsoft: no password is typed into BitBull. Needs an application ID from a free app registration of your own (steps below).",
+    help: "Signs in with Microsoft: you type a code at Microsoft's page and approve with your password and authenticator there. Nothing is typed into BitBull.",
   },
   other: { label: "Other (IMAP)", host: "", oauth: false, help: "Any mailbox that offers IMAP over TLS on port 993 with a password or app password." },
 } as const;
@@ -59,6 +62,8 @@ export interface MailAccount {
   auth?: "oauth";
   /** the owner's app registration the sign-in runs as */
   clientId?: string;
+  /** this account's calendar is connected too, and how (calendar.ts) */
+  calendar?: "graph";
   addedAt: number;
   lastOkAt?: number;
   lastError?: string;
@@ -287,10 +292,35 @@ function note(id: string, error?: string) {
 
 /** IMAP and a refresh token. No sending scope: a token BitBull holds can't be used to send mail. */
 const MS_SCOPE = "https://outlook.office.com/IMAP.AccessAsUser.All offline_access";
+/** At sign-in only: also who signed in, so a code approved as the wrong account is caught and named. */
+const MS_SIGNIN_SCOPE = `${MS_SCOPE} openid email`;
+
+/**
+ * Who Microsoft says signed in, from the ID token it returned with the tokens. Read, not verified:
+ * it came straight from Microsoft's token endpoint over TLS, and is used only to compare addresses.
+ */
+function signedInAs(idToken: unknown): string[] {
+  if (typeof idToken !== "string") return [];
+  try {
+    const claims = JSON.parse(Buffer.from(idToken.split(".")[1] ?? "", "base64url").toString("utf8")) as Record<string, unknown>;
+    return [claims.email, claims.preferred_username].filter((v): v is string => typeof v === "string" && ADDRESS.test(v)).map((v) => v.toLowerCase());
+  } catch {
+    return [];
+  }
+}
 /** Personal Microsoft accounts (Outlook.com, Hotmail, Live). */
 const MS_AUTHORITY = "https://login.microsoftonline.com/consumers/oauth2/v2.0";
 export const MS_LOGIN_HOST = "login.microsoftonline.com";
 const MS_CLIENT = "mail_ms_client";
+/**
+ * BitBull's own application ID with Microsoft (a public client: an ID, not a secret). Empty until
+ * BitBob Ltd registers one; an install can set its own in .env.
+ */
+const MS_BUILTIN_CLIENT = "";
+export const microsoftBuiltIn = (): string => {
+  const v = (process.env.MAIL_MICROSOFT_CLIENT_ID ?? MS_BUILTIN_CLIENT).trim().toLowerCase();
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v) ? v : "";
+};
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type Form = Record<string, string>;
@@ -348,21 +378,22 @@ export const microsoftInUse = () => [...signIns.values()].some((s) => s.status =
 addBuiltIn(() => (microsoftInUse() ? [{ host: MS_LOGIN_HOST, why: "Microsoft sign-in for a mailbox" }] : []));
 
 /** Start a sign-in: returns the code to type at Microsoft's page. The rest happens here, in the background. */
-export async function startMicrosoft(input: { address: string; label?: string; clientId: string }): Promise<MsSignIn> {
+export async function startMicrosoft(input: { address: string; label?: string; clientId?: string }): Promise<MsSignIn> {
   if (!vaultUnlocked()) throw new MailError("Unlock the vault first: the sign-in is kept only there.");
   const address = oneLine(input.address, 255).toLowerCase();
   if (!ADDRESS.test(address)) throw new MailError("That doesn't look like an email address.");
-  const clientId = oneLine(input.clientId, 60).toLowerCase();
+  const builtIn = microsoftBuiltIn();
+  const clientId = builtIn || oneLine(input.clientId, 60).toLowerCase();
   if (!GUID.test(clientId)) throw new MailError("The application (client) ID looks like 1a2b3c4d-0000-0000-0000-123456789abc. Copy it from your app registration's Overview page.");
   const host = PROVIDERS.microsoft.host;
   if (listAccounts().length >= MAX_ACCOUNTS) throw new MailError(`At most ${MAX_ACCOUNTS} mailboxes.`);
   if (listAccounts().some((a) => a.address === address && a.host === host)) throw new MailError("That mailbox is already added.");
-  setMeta(MS_CLIENT, clientId);
+  if (!builtIn) setMeta(MS_CLIENT, clientId);
   const s: MsSignIn = { id: `ms_${randomBytes(6).toString("hex")}`, address, status: "waiting", userCode: "", verificationUri: "", expiresAt: 0 };
   signIns.set(s.id, s); // from here Microsoft's sign-in host is open at the proxy
   let r: Awaited<ReturnType<typeof postForm>>;
   try {
-    r = await http(`${MS_AUTHORITY}/devicecode`, { client_id: clientId, scope: MS_SCOPE });
+    r = await http(`${MS_AUTHORITY}/devicecode`, { client_id: clientId, scope: MS_SIGNIN_SCOPE });
   } catch {
     signIns.delete(s.id);
     throw new MailError(`Couldn't reach Microsoft's sign-in service (${MS_LOGIN_HOST}). If you have just updated BitBull, run Deploy and try again.`);
@@ -387,6 +418,107 @@ export async function startMicrosoft(input: { address: string; label?: string; c
   return s;
 }
 export const microsoftSignIn = (id: string) => signIns.get(id);
+
+/**
+ * The same sign-in by code, for something other than the mailbox (the calendar, calendar.ts): asks
+ * Microsoft for `scope`, checks the code was approved as `address`, then hands the tokens to
+ * `finish`, which says what went wrong or nothing. Nothing is saved here.
+ */
+export async function microsoftCodeFlow(input: { address: string; clientId: string; scope: string; finish: (tokens: { access: string; refresh: string; expiresIn: number }) => Promise<string | null> }): Promise<MsSignIn> {
+  if (!vaultUnlocked()) throw new MailError("Unlock the vault first: the sign-in is kept only there.");
+  const clientId = microsoftBuiltIn() || input.clientId.toLowerCase();
+  if (!GUID.test(clientId)) throw new MailError("This mailbox has no Microsoft application ID to sign in with.");
+  const s: MsSignIn = { id: `ms_${randomBytes(6).toString("hex")}`, address: input.address, status: "waiting", userCode: "", verificationUri: "", expiresAt: 0 };
+  signIns.set(s.id, s);
+  let r: Awaited<ReturnType<typeof postForm>>;
+  try {
+    r = await http(`${MS_AUTHORITY}/devicecode`, { client_id: clientId, scope: `${input.scope} offline_access openid email` });
+  } catch {
+    signIns.delete(s.id);
+    throw new MailError(`Couldn't reach Microsoft's sign-in service (${MS_LOGIN_HOST}).`);
+  }
+  const b = r.body;
+  if (typeof b.device_code !== "string" || typeof b.user_code !== "string") {
+    signIns.delete(s.id);
+    throw new MailError(`Microsoft refused to start the sign-in: ${oneLine(b.error_description, 220) || oneLine(b.error, 80) || `HTTP ${r.status}`}`);
+  }
+  const deviceCode = b.device_code;
+  s.userCode = oneLine(b.user_code, 20);
+  const uri = oneLine(b.verification_uri, 200);
+  s.verificationUri = /^https:\/\/([a-z0-9-]+\.)*(microsoft\.com|microsoftonline\.com|live\.com)\//i.test(`${uri}/`) ? uri : "https://www.microsoft.com/link";
+  s.expiresAt = Date.now() + Math.min(900, Math.max(60, Number(b.expires_in) || 900)) * 1000;
+  let every = Math.min(30, Math.max(2, Number(b.interval) || 5)) * 1000;
+  const fail = (why: string) => {
+    s.status = "failed";
+    s.error = why;
+  };
+  void (async () => {
+    try {
+      for (;;) {
+        await new Promise((res) => setTimeout(res, every));
+        if (Date.now() > s.expiresAt) return fail("The code ran out before the sign-in was finished. Start again.");
+        let t: Awaited<ReturnType<typeof postForm>>;
+        try {
+          t = await http(`${MS_AUTHORITY}/token`, { grant_type: "urn:ietf:params:oauth:grant-type:device_code", client_id: clientId, device_code: deviceCode });
+        } catch {
+          continue;
+        }
+        const err = oneLine(t.body.error, 60);
+        if (err === "authorization_pending") continue;
+        if (err === "slow_down") {
+          every = Math.min(30_000, every + 5000);
+          continue;
+        }
+        if (err === "authorization_declined") return fail("The sign-in was declined at Microsoft's page.");
+        if (err === "expired_token") return fail("The code ran out before the sign-in was finished. Start again.");
+        const access = typeof t.body.access_token === "string" ? t.body.access_token : "";
+        const refresh = typeof t.body.refresh_token === "string" ? t.body.refresh_token : "";
+        if (!access || !refresh) return fail(`Microsoft didn't complete the sign-in: ${oneLine(t.body.error_description, 200) || err || `HTTP ${t.status}`}`);
+        const who = signedInAs(t.body.id_token);
+        if (who.length && !who.includes(s.address)) return fail(`The code was approved as ${who[0]}, not ${s.address}, so nothing was changed. Start again and open Microsoft's page in a private window (or choose "Use another account" there), then sign in as ${s.address}.`);
+        const problem = await input.finish({ access, refresh, expiresIn: Math.max(60, Number(t.body.expires_in) || 3600) });
+        if (problem) return fail(problem);
+        s.status = "done";
+        return;
+      }
+    } catch (e) {
+      fail("The sign-in failed inside BitBull. The Activity log has the detail.");
+      console.warn("[mail] microsoft sign-in:", e instanceof Error ? e.message : e);
+    } finally {
+      const sweep = setTimeout(() => signIns.delete(s.id), 10 * 60_000);
+      sweep.unref?.();
+    }
+  })();
+  return s;
+}
+
+/** Renew a Microsoft token for one resource from a stored refresh token; hands back the token and the refresh token to keep. */
+export async function microsoftRenew(clientId: string, refresh: string, scope: string): Promise<{ access: string; refresh: string; expiresIn: number } | { error: string }> {
+  let r: Awaited<ReturnType<typeof postForm>>;
+  try {
+    r = await http(`${MS_AUTHORITY}/token`, { grant_type: "refresh_token", client_id: microsoftBuiltIn() || clientId, refresh_token: refresh, scope: `${scope} offline_access` });
+  } catch {
+    return { error: "Couldn't reach Microsoft's sign-in service to renew the sign-in." };
+  }
+  const access = typeof r.body.access_token === "string" ? r.body.access_token : "";
+  if (!access) return { error: oneLine(r.body.error, 60) || `HTTP ${r.status}` };
+  return { access, refresh: typeof r.body.refresh_token === "string" && r.body.refresh_token ? r.body.refresh_token : refresh, expiresIn: Math.max(60, Number(r.body.expires_in) || 3600) };
+}
+
+/** Other secrets kept beside the mailbox passwords, in the same vault entry (a calendar's sign-in). */
+export const mailSecret = (key: string): string | undefined => passwords()[key];
+export function setMailSecret(key: string, value: string | null) {
+  setPassword(key, value);
+}
+/** Mark (or unmark) an account's calendar as connected. */
+export function setAccountCalendar(id: string, kind: MailAccount["calendar"] | null) {
+  const all = listAccounts();
+  const a = all.find((x) => x.id === id);
+  if (!a) return;
+  if (kind) a.calendar = kind;
+  else delete a.calendar;
+  setMeta(KEY, all);
+}
 
 async function pollMicrosoft(s: MsSignIn, p: { deviceCode: string; clientId: string; label: string; host: string; every: number }) {
   const fail = (why: string) => {
@@ -415,6 +547,13 @@ async function pollMicrosoft(s: MsSignIn, p: { deviceCode: string; clientId: str
       const token = typeof r.body.access_token === "string" ? r.body.access_token : "";
       const refresh = typeof r.body.refresh_token === "string" ? r.body.refresh_token : "";
       if (!token || !refresh) return fail(`Microsoft didn't complete the sign-in: ${oneLine(r.body.error_description, 200) || err || `HTTP ${r.status}`}`);
+      // The usual slip: the browser was still signed in to another Microsoft account, and the code
+      // was approved as that one. Its token can't open this mailbox, so say whose it was.
+      const who = signedInAs(r.body.id_token);
+      if (who.length && !who.includes(s.address))
+        return fail(
+          `The code was approved as ${who[0]}, not ${s.address}, so nothing was added. Your browser was probably still signed in to that account. Start again and open Microsoft's page in a private window (or choose "Use another account" there), then sign in as ${s.address}. If ${s.address} is an extra address on the ${who[0]} account, that mailbox is already covered by adding ${who[0]}.`,
+        );
       // signed in at Microsoft; now prove the mailbox itself opens before anything is saved
       const a: MailAccount = { id: `mb_${randomBytes(5).toString("hex")}`, label: p.label, address: s.address, provider: "microsoft", host: p.host, user: s.address, auth: "oauth", clientId: p.clientId, addedAt: Date.now() };
       testing.add(p.host);
@@ -499,12 +638,15 @@ export function removeAccount(id: string) {
   const a = getAccount(id);
   if (!a) return;
   tokens.delete(id);
-  if (vaultUnlocked()) setPassword(id, null);
+  if (vaultUnlocked()) {
+    setPassword(id, null);
+    setPassword(`cal_${id}`, null);
+  }
   setMeta(KEY, listAccounts().filter((x) => x.id !== id));
   setMeta(DRAFTS, loadDrafts().filter((d) => d.accountId !== id || d.status !== "pending"));
   for (const p of projects.list()) {
     const b = botFor(p.id);
-    if (b?.mail.includes(id)) setBot(p.id, { ...b, mail: b.mail.filter((m) => m !== id) });
+    if (b?.mail.includes(id) || b?.calendar.includes(id)) setBot(p.id, { ...b, mail: b.mail.filter((m) => m !== id), calendar: b.calendar.filter((m) => m !== id) });
   }
   record({ level: "info", source: "config", message: `Mailbox removed: ${a.label}` });
 }
@@ -525,6 +667,8 @@ export const mailState = () => ({
   vault: vaultUnlocked() ? ("unlocked" as const) : ("locked" as const),
   providers: Object.entries(PROVIDERS).map(([id, p]) => ({ id, label: p.label, host: p.host, help: p.help, oauth: p.oauth })),
   microsoftClientId: meta<string>(MS_CLIENT, ""),
+  /** BitBull has an application ID of its own: the owner just signs in */
+  microsoftBuiltIn: !!microsoftBuiltIn(),
   accounts: listAccounts().map((a) => ({ ...a, hasPassword: hasPassword(a.id), bots: projects.list().filter((p) => botFor(p.id)?.mail.includes(a.id)).map((p) => p.name) })),
   drafts: loadDrafts().slice(-60).reverse(),
 });

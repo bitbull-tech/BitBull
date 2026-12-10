@@ -338,7 +338,8 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
     window.addEventListener('bitbull:open-mail', open)
     return () => window.removeEventListener('bitbull:open-mail', open)
   }, [])
-  const draftsWaiting = mail?.drafts.filter((d) => d.status === 'pending').length ?? 0
+  // mail drafts and calendar changes: everything a bot has written up that waits for a yes
+  const draftsWaiting = (mail?.drafts.filter((d) => d.status === 'pending').length ?? 0) + (mail?.calendar?.changes.filter((c) => c.status === 'pending').length ?? 0)
   // the BitBull Pound of a project (Pound.tsx); 'mixed' = just created as a BitBull Pound project
   const [poundFor, setPoundFor] = useState<{ project: Project; startWith?: 'mixed' } | null>(null)
   // Files dialog: a project, or 'general' for the workspace of unfiled chats
@@ -479,7 +480,17 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
     return () => window.removeEventListener('bitbull:browse-models', open)
   }, [])
 
+  // a bot's own model is used for its chats without becoming your saved choice for everything else
+  const botModelOn = useRef(false)
   const newChat = (projectId: string | null = null) => {
+    const own = projects.find((p) => p.id === projectId)?.bot?.model
+    if (own) {
+      setModelState(own)
+      botModelOn.current = true
+    } else if (botModelOn.current) {
+      setModelState(lsGet(MODEL_KEY) ?? cfg.defaultModel)
+      botModelOn.current = false
+    }
     // a project with a BitBull Pound starts its chats on the Alpha Dog's model
     if (projectId)
       void api
@@ -631,8 +642,13 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
     } catch {
       /* private window: the choice just isn't remembered */
     }
-    // leave whatever belongs to the other side: a bot's chat when going to BitBull, a project's when going to Bots
-    if (m !== mode && (m === 'bots') !== !!currentProject?.bot) newChat(null)
+    if (m === 'bots') {
+      // Going to the bots lands on the Alpha Dog, your first contact. Pressing the tab again while
+      // already there shows the whole roster.
+      const alpha = liveProjects.find((p) => p.bot?.chief)
+      if (m === mode) newChat(null)
+      else if (!currentProject?.bot) newChat(alpha?.id ?? null)
+    } else if (m !== mode && currentProject?.bot) newChat(null) // leave a bot's chat when going back to BitBull
   }
   /** Settings for a project: a bot's are its own dialog. */
   const openSettings = (p: Project) => (p.bot ? setBotDialog(p) : setProjectDialog(p))
@@ -1357,6 +1373,7 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
           onProjectSettings={(p) => (setBotDialog(null), setProjectDialog(p))}
           mail={mail}
           onOpenMail={() => setMailOpen(true)}
+          models={models}
           onSaved={(p, isNew) => {
             setBotDialog(null)
             void refreshProjects()

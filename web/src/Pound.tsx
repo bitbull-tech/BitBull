@@ -43,7 +43,7 @@ export function mixedPreset(models: Model[], fallback: string): PoundConfig['mod
   return { alpha: a, coder: o, reviewer: g, tester: o, researcher: g }
 }
 
-function ModelSelect({ models, value, onChange, none, disabled }: { models: Model[]; value: string; onChange: (id: string) => void; none?: string; disabled?: boolean }) {
+export function ModelSelect({ models, value, onChange, none, disabled }: { models: Model[]; value: string; onChange: (id: string) => void; none?: string; disabled?: boolean }) {
   const groups = useMemo(() => {
     const by = new Map<string, Model[]>()
     for (const m of models) by.set(makerOf(m), [...(by.get(makerOf(m)) ?? []), m])

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { api, type BotDog, type BotMeta, type ImportedBot, type MailState, type Project } from './api'
+import { api, type BotDog, type BotMeta, type ImportedBot, type MailState, type Model, type Project } from './api'
+import { ModelSelect } from './Pound'
 import { IconCheck, IconCopy, IconPlus, IconTrash, IconX } from './icons'
 import { PROJECT_COLORS } from './ProjectDialog'
 import hannibalFull from './assets/bots/hannibal.webp'
@@ -65,7 +66,7 @@ export function ModeSwitch({ mode, onChange, bots }: { mode: Mode; onChange: (m:
       <button role="tab" aria-selected={mode === 'bitbull'} className={mode === 'bitbull' ? 'on' : ''} onClick={() => onChange('bitbull')} title="BitBull: the coder and productivity agent, with your projects and chats">
         BitBull
       </button>
-      <button role="tab" aria-selected={mode === 'bots'} className={mode === 'bots' ? 'on' : ''} onClick={() => onChange('bots')} title="Your Personal Pound of BitBull Agents ready to serve">
+      <button role="tab" aria-selected={mode === 'bots'} className={mode === 'bots' ? 'on' : ''} onClick={() => onChange('bots')} title={mode === 'bots' ? 'Your Personal Pound of BitBull Agents ready to serve. Press again for the whole roster' : 'Your Personal Pound of BitBull Agents ready to serve'}>
         BitBull Bots{bots > 0 && <span className="mode-count">{bots}</span>}
       </button>
     </div>
@@ -105,6 +106,7 @@ export function BotDialog({
   onProjectSettings,
   mail,
   onOpenMail,
+  models = [],
 }: {
   /** null = a new bot */
   project: Project | null
@@ -116,6 +118,8 @@ export function BotDialog({
   /** the mailboxes BitBull holds, to tick for this bot */
   mail?: MailState | null
   onOpenMail?: () => void
+  /** the models on offer, for the bot's own model */
+  models?: Model[]
 }) {
   const [name, setName] = useState(project?.name ?? '')
   const [title, setTitle] = useState(project?.bot?.title ?? '')
@@ -124,8 +128,13 @@ export function BotDialog({
   const [instructions, setInstructions] = useState(project?.instructions ?? '')
   const [web, setWeb] = useState<boolean | null>(project?.bot ? project.bot.web : null)
   const [shell, setShell] = useState(project?.bot?.shell ?? false)
+  const [botModel, setBotModel] = useState(project?.bot?.model ?? '')
+  // left alone on a new bot = BitBull decides from the name (on for the Bittensor jobs)
+  const [taostats, setTaostats] = useState<boolean | null>(project?.bot ? !!project.bot.taostats : null)
   const [boxes, setBoxes] = useState<string[]>(project?.bot?.mail ?? [])
-  const hasMail = boxes.length > 0
+  const [cals, setCals] = useState<string[]>(project?.bot?.calendar ?? [])
+  // a mailbox or a calendar seals the bot: nothing else to reach out with
+  const hasMail = boxes.length > 0 || cals.length > 0
   const chief = !!project?.bot?.chief
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -143,7 +152,7 @@ export function BotDialog({
     setError(null)
     try {
       // dog and web left alone on a new bot = BitBull's casting for that name
-      const meta: Partial<BotMeta> = { title: title.trim(), shell: shell && !hasMail, mail: boxes, ...(dog ? { dog } : {}), ...(hasMail ? { web: false } : web !== null ? { web } : {}) }
+      const meta: Partial<BotMeta> = { title: title.trim(), model: botModel, shell: shell && !hasMail, mail: boxes, calendar: cals, ...(hasMail ? { taostats: false } : taostats !== null ? { taostats } : {}), ...(dog ? { dog } : {}), ...(hasMail ? { web: false } : web !== null ? { web } : {}) }
       if (project) {
         await api.updateProject(project.id, { name: name.trim(), description, instructions })
         const r = await api.setBot(project.id, meta)
@@ -192,6 +201,13 @@ export function BotDialog({
               </div>
             </div>
           </div>
+          <div className="field">
+            <span>Model</span>
+            <ModelSelect models={models} value={botModel} onChange={setBotModel} none="BitBull’s default model" />
+            <small className="muted">
+              This bot’s own model: its new chats start on it, its schedules run on it, and so does any job the Alpha Dog hands it{chief ? ' (for the Alpha Dog itself: the model it plans and delegates on, here and on Telegram)' : ''}. Pick a stronger model for judgement-heavy jobs and a cheaper one for routine ones.
+            </small>
+          </div>
           <label>
             <span>Description</span>
             <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What this bot looks after" />
@@ -216,17 +232,33 @@ export function BotDialog({
                 </div>
               </label>
             ))}
+            {(mail?.accounts ?? []).filter((a) => a.calendar).map((a) => (
+              <label key={`cal-${a.id}`} className="int-row">
+                <input type="checkbox" checked={cals.includes(a.id)} onChange={() => setCals((b) => (b.includes(a.id) ? b.filter((x) => x !== a.id) : [...b, a.id]))} />
+                <div>
+                  <b>Calendar: {a.label}</b>
+                  <small>Read it, and propose new events, moves and deletions. Nothing changes until you approve that one change.</small>
+                </div>
+              </label>
+            ))}
             {onOpenMail && (
               <button type="button" className="link small bot-more" onClick={onOpenMail}>
                 {mail?.accounts.length ? 'Manage mailboxes…' : 'Add a mailbox for bots to read…'}
               </button>
             )}
-            {hasMail && <small className="pound-warn">A bot that reads mail gets nothing else: no web, no shell, no memory and no connected services. Mail is private and written by strangers, so it is given no way to carry any of it out.</small>}
+            {hasMail && <small className="pound-warn">A bot that reads mail or a calendar gets nothing else: no web, no Taostats, no shell, no memory and no connected services. Mail and invitations are private and written by strangers, so it is given no way to carry any of it out.</small>}
             <label className={`int-row ${hasMail ? 'off' : ''}`}>
               <input type="checkbox" disabled={hasMail} checked={!hasMail && (web ?? false)} onChange={(e) => setWeb(e.target.checked)} />
               <div>
                 <b>The web</b>
                 <small>Read pages and search, through BitBull’s allowlist. A site that isn’t on it still needs your approval; wallets, brokers and banks never get it.{web === null ? ' Left alone, BitBull decides from the bot’s name: on for research jobs, off for the rest.' : ''}</small>
+              </div>
+            </label>
+            <label className={`int-row ${hasMail ? 'off' : ''}`}>
+              <input type="checkbox" disabled={hasMail} checked={!hasMail && (taostats ?? false)} onChange={(e) => setTaostats(e.target.checked)} />
+              <div>
+                <b>Taostats</b>
+                <small>Read Bittensor data (prices, subnets, validators, stake, accounts). BitBull makes the calls with the key from Settings → Integrations → Taostats; the bot never sees it and can only read.{taostats === null ? ' Left alone, it is on for Bittensor, Trading and Mining bots.' : ''}</small>
               </div>
             </label>
             <label className={`int-row ${hasMail ? 'off' : ''}`}>
@@ -447,7 +479,7 @@ export function BotsHome({ bots, onOpen, onNew, onImport, onEdit, onMail, drafts
         </div>
         <span className="grow" />
         <button className="btn" onClick={onMail} title="Mailboxes for bots, and the drafts they have written for you">
-          Mail{drafts > 0 && <span className="mail-badge">{drafts}</span>}
+          Mail and calendar{drafts > 0 && <span className="mail-badge">{drafts}</span>}
         </button>
         <button className="btn" onClick={onImport}>Import from Grok Bot</button>
         <button className="btn primary" onClick={onNew}><IconPlus size={15} /> New bot</button>
@@ -462,6 +494,7 @@ export function BotsHome({ bots, onOpen, onNew, onImport, onEdit, onMail, drafts
             <div className="bots-alpha-text">
               <span className="bots-alpha-tag">Alpha Dog</span>
               <b>{alpha.name}</b>
+              <small className="bots-tile-model" title="The model the Alpha Dog runs on">{alpha.bot?.model || 'default model'}</small>
               <small>Start here. Tell it what you need: it hands the job to the right bot, can make a new one, and will walk you through bringing yours across from Grok Bot. It is also who answers on Telegram.</small>
             </div>
             <span className="bots-alpha-actions">
@@ -481,8 +514,11 @@ export function BotsHome({ bots, onOpen, onNew, onImport, onEdit, onMail, drafts
                 <div className="bots-tile-text">
                   <b>{p.name}</b>
                   <small>{p.bot?.title && p.bot.title !== p.name ? p.bot.title : p.description || 'No job title yet'}</small>
+                  <small className="bots-tile-model" title="The model this bot runs on">{p.bot?.model || 'default model'}</small>
                   <span className="bots-tile-tags">
                     {!!p.bot?.mail.length && <span className="pill ok">mail</span>}
+                    {!!p.bot?.calendar?.length && <span className="pill ok">calendar</span>}
+                    {p.bot?.taostats && <span className="pill ok">Taostats</span>}
                     <span className={`pill ${p.bot?.web ? '' : 'muted-pill'}`}>{p.bot?.web ? 'web' : 'no web'}</span>
                     <span className={`pill ${p.bot?.shell ? 'bad' : 'muted-pill'}`}>{p.bot?.shell ? 'shell' : 'no shell'}</span>
                     <button className="link small bots-tile-edit" onClick={(e) => (e.stopPropagation(), onEdit(p))}>Settings</button>

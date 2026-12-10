@@ -1844,3 +1844,4 @@ kbd { font-family: var(--mono); font-size: 11.5px; padding: 1px 6px; border: 1px
 .mail-steps a { color: var(--accent-ink, var(--accent)); overflow-wrap: anywhere; }
 .mail-code { font-family: var(--mono); font-size: 16px; font-weight: 700; letter-spacing: 0.08em; padding: 3px 8px; border-radius: 6px; background: var(--code-bg); color: var(--text); user-select: all; }
 .md .md-action { display: inline-flex; vertical-align: baseline; margin: 0 2px; }
+.bots-tile-model { font-family: var(--mono); font-size: 11px !important; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block !important; -webkit-line-clamp: unset !important; }

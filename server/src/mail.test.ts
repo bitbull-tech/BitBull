@@ -161,7 +161,7 @@ test("a Microsoft mailbox signs in with a code at Microsoft; BitBull holds a tok
   assert.ok(!JSON.stringify(s).includes("DEV-CODE-SECRET"), "the device code stays in BitBull");
   assert.equal(M.microsoftInUse(), true, "Microsoft's sign-in host is open only while it is needed");
   assert.match(asked[0].url, /login\.microsoftonline\.com\/consumers\/oauth2\/v2\.0\/devicecode$/);
-  assert.equal(asked[0].form.scope, "https://outlook.office.com/IMAP.AccessAsUser.All offline_access", "IMAP and nothing else: no sending scope");
+  assert.equal(asked[0].form.scope, "https://outlook.office.com/IMAP.AccessAsUser.All offline_access openid email", "IMAP, and who signed in: no sending scope");
   for (let i = 0; i < 40 && M.microsoftSignIn(s.id)?.status === "waiting"; i++) await new Promise((r) => setTimeout(r, 250));
   assert.equal(M.microsoftSignIn(s.id)?.status, "done", M.microsoftSignIn(s.id)?.error ?? "");
   const a = M.listAccounts().find((x) => x.address === "tom@live.co.uk")!;
@@ -188,5 +188,32 @@ test("a Microsoft mailbox signs in with a code at Microsoft; BitBull holds a tok
   await assert.rejects(M.toolList(bot.id, { account: "Live" }), /no longer accepts the saved sign-in[\s\S]*sign in again/);
   M.removeAccount(a.id);
   assert.equal(M.microsoftInUse(), false);
+
+  // approved as a different Microsoft account (the browser was still signed in to it): caught and named, nothing saved
+  const jwt = (claims: object) => `x.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.y`;
+  M.setMailHttp(async (url) =>
+    url.endsWith("/devicecode")
+      ? { status: 200, body: { device_code: "DEV-2", user_code: "WXYZ9876", verification_uri: "https://www.microsoft.com/link", interval: 1, expires_in: 900 } }
+      : { status: 200, body: { access_token: "access-token-other-acct", refresh_token: "refresh-token-other-acct", expires_in: 3600, id_token: jwt({ email: "Other@Live.com", preferred_username: "other@live.com" }) } },
+  );
+  const wrong = await M.startMicrosoft({ address: "second@live.co.uk", clientId: "1a2b3c4d-0000-4000-8000-123456789abc" });
+  for (let i = 0; i < 40 && M.microsoftSignIn(wrong.id)?.status === "waiting"; i++) await new Promise((r) => setTimeout(r, 250));
+  assert.equal(M.microsoftSignIn(wrong.id)?.status, "failed");
+  assert.match(M.microsoftSignIn(wrong.id)?.error ?? "", /approved as other@live\.com, not second@live\.co\.uk[\s\S]*private window/);
+  assert.equal(M.listAccounts().some((x) => x.address === "second@live.co.uk"), false);
+  assert.ok(!calls.some((c) => c.includes("second@live.co.uk")), "the mail server is never tried with the wrong account's token");
+
+  // an install with an application ID of its own asks for nothing but the address
+  assert.equal(M.mailState().microsoftBuiltIn, false);
+  await assert.rejects(M.startMicrosoft({ address: "tom@live.co.uk" }), /application \(client\) ID/);
+  process.env.MAIL_MICROSOFT_CLIENT_ID = "9F8E7D6C-1111-4222-8333-ABCDEFABCDEF";
+  assert.equal(M.mailState().microsoftBuiltIn, true);
+  const seen: string[] = [];
+  M.setMailHttp(async (_url, form) => (seen.push(form.client_id), { status: 400, body: { error: "invalid_request", error_description: "stop here" } }));
+  await assert.rejects(M.startMicrosoft({ address: "tom@live.co.uk", clientId: "1a2b3c4d-0000-4000-8000-123456789abc" }), /refused to start/);
+  assert.deepEqual(seen, ["9f8e7d6c-1111-4222-8333-abcdefabcdef"], "the install's own ID is used, whatever the page sent");
+  process.env.MAIL_MICROSOFT_CLIENT_ID = "not-an-id";
+  assert.equal(M.mailState().microsoftBuiltIn, false, "a bad value is no value");
+  delete process.env.MAIL_MICROSOFT_CLIENT_ID;
   M.setMailHttp(null);
 });

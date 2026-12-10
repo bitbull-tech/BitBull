@@ -56,9 +56,10 @@ import { inspectRepo, listRepos, repoDiffStat, syncRepo, addRepo, linkedRepos, s
 import { compareUrl, openPrFor, parseGithubRemote, requestDittoReview } from "./github.js";
 import { FOCUS, getSwarm, listSwarms, loadRuns, publicSwarm, resumeSwarm, startSwarm, stopSwarm } from "./swarm.js";
 import { alphaModel, jobsFor, poundFor, ROLE_INFO, ROLES, setPound } from "./pound.js";
-import { botFor, castFor, dogsTaken, DOGS, isBot, setBot, unsetBot } from "./bots.js";
+import { botFor, botModel, castFor, dogsTaken, DOGS, isBot, setBot, unsetBot } from "./bots.js";
 import { createImported, EXPORT_PROMPT, parseExport } from "./botImport.js";
 import { ensureChief } from "./botTeam.js";
+import { calendarState, connectMicrosoftCalendar, decideChange as decideCalendarChange, disconnectCalendar, dropCalendarTokens, setOwnerTz } from "./calendar.js";
 import { addAccount, decideDraft, MailError, mailHostOpen, mailState, dropMailTokens, microsoftSignIn, removeAccount, startMicrosoft, testAccount } from "./mail.js";
 import { benchState, startBench } from "./houndBench.js";
 import { disconnect as saygmDisconnect, finishConnect as saygmFinish, SAYGM_CALLBACK, saygmConnectState, startConnect as saygmConnect } from "./saygmConnect.js";
@@ -821,7 +822,7 @@ app.post("/api/projects/:id/ditto-sync", async (c) => {
 /** Deletes the project record only: its chats become unfiled and its workspace folder stays on disk. */
 // ---------- bots (bots.ts): a project with a job, a dog and limits ----------
 // (chief is never set from here: the Alpha Dog is made by BitBull, and setBot keeps the flag it has)
-const BotSchema = z.object({ title: z.string().max(80).optional(), dog: z.enum(DOGS).optional(), shell: z.boolean().optional(), web: z.boolean().optional(), mail: z.array(z.string().max(40)).max(12).optional() });
+const BotSchema = z.object({ title: z.string().max(80).optional(), dog: z.enum(DOGS).optional(), shell: z.boolean().optional(), web: z.boolean().optional(), mail: z.array(z.string().max(40)).max(12).optional(), calendar: z.array(z.string().max(40)).max(12).optional(), model: z.string().max(160).optional(), taostats: z.boolean().optional() });
 
 app.post("/api/bots", async (c) => {
   const raw = await c.req.json();
@@ -859,21 +860,46 @@ const mailFail = (c: Context, e: unknown) => {
   if (e instanceof MailError) return c.json({ error: e.message }, 400);
   throw e;
 };
-app.get("/api/mail", (c) => c.json(mailState()));
+// mailboxes and their calendars travel together to the page (calendar.ts)
+const mailAndCalendar = () => ({ ...mailState(), calendar: calendarState() });
+app.get("/api/mail", (c) => {
+  setOwnerTz(c.req.query("tz"));
+  return c.json(mailAndCalendar());
+});
+app.post("/api/calendar/:id/connect", async (c) => {
+  try {
+    return c.json({ signIn: await connectMicrosoftCalendar(c.req.param("id")) }, 201);
+  } catch (e) {
+    return mailFail(c, e);
+  }
+});
+app.delete("/api/calendar/:id", (c) => {
+  disconnectCalendar(c.req.param("id"));
+  return c.json(mailAndCalendar());
+});
+app.post("/api/calendar/changes/:id", async (c) => {
+  const body = z.object({ action: z.enum(["approve", "decline"]) }).parse(await c.req.json());
+  try {
+    await decideCalendarChange(c.req.param("id"), body.action);
+    return c.json(mailAndCalendar());
+  } catch (e) {
+    return mailFail(c, e);
+  }
+});
 app.post("/api/mail/accounts", async (c) => {
   const body = z
     .object({ label: z.string().max(60).optional(), address: z.string().max(255), provider: z.enum(["gmail", "krystal", "other", "microsoft"]), host: z.string().max(253).optional(), user: z.string().max(255).optional(), password: z.string().max(256) })
     .parse(await c.req.json());
   try {
     await addAccount(body);
-    return c.json(mailState(), 201);
+    return c.json(mailAndCalendar(), 201);
   } catch (e) {
     return mailFail(c, e);
   }
 });
 // Outlook.com, Hotmail, Live: sign in at Microsoft with a code; BitBull never sees a password (mail.ts)
 app.post("/api/mail/microsoft/start", async (c) => {
-  const body = z.object({ address: z.string().max(255), label: z.string().max(60).optional(), clientId: z.string().max(60) }).parse(await c.req.json());
+  const body = z.object({ address: z.string().max(255), label: z.string().max(60).optional(), clientId: z.string().max(60).optional() }).parse(await c.req.json());
   try {
     const s = await startMicrosoft(body);
     return c.json({ signIn: s }, 201);
@@ -883,21 +909,21 @@ app.post("/api/mail/microsoft/start", async (c) => {
 });
 app.get("/api/mail/microsoft/:id", (c) => {
   const s = microsoftSignIn(c.req.param("id"));
-  return s ? c.json({ signIn: s, ...(s.status === "done" ? { state: mailState() } : {}) }) : c.json({ error: "That sign-in is no longer in progress. Start again." }, 404);
+  return s ? c.json({ signIn: s, ...(s.status === "done" ? { state: mailAndCalendar() } : {}) }) : c.json({ error: "That sign-in is no longer in progress. Start again." }, 404);
 });
 
 app.delete("/api/mail/accounts/:id", (c) => {
   removeAccount(c.req.param("id"));
-  return c.json(mailState());
+  return c.json(mailAndCalendar());
 });
-app.post("/api/mail/accounts/:id/test", async (c) => c.json({ ...(await testAccount(c.req.param("id"))), state: mailState() }));
+app.post("/api/mail/accounts/:id/test", async (c) => c.json({ ...(await testAccount(c.req.param("id"))), state: mailAndCalendar() }));
 app.post("/api/mail/drafts/:id", async (c) => {
   const body = z
     .object({ action: z.enum(["save", "decline"]), to: z.array(z.string().max(255)).max(20).optional(), cc: z.array(z.string().max(255)).max(20).optional(), subject: z.string().max(300).optional(), body: z.string().max(60_000).optional() })
     .parse(await c.req.json());
   try {
     await decideDraft(c.req.param("id"), body.action, body);
-    return c.json(mailState());
+    return c.json(mailAndCalendar());
   } catch (e) {
     return mailFail(c, e);
   }
@@ -985,7 +1011,7 @@ app.post("/api/sessions", async (c) => {
     // a bot's chats are on OpenCode, where BitBull sets what each turn may do (bots.ts)
     engine: (isBot(body.projectId) ? "opencode" : (body.engine ?? config.agent.defaultEngine)) as EngineId,
     // a chat in a project with a BitBull Pound starts on the Alpha Dog's model unless one was asked for
-    model: body.model ?? alphaModel(body.projectId) ?? config.agent.defaultModel,
+    model: body.model ?? botModel(body.projectId) ?? alphaModel(body.projectId) ?? config.agent.defaultModel,
     title: body.title,
     projectId: body.projectId && projects.get(body.projectId) ? body.projectId : null,
   });
@@ -1231,6 +1257,7 @@ app.post("/api/vault/unlock", async (c) => {
 });
 app.post("/api/vault/lock", async (c) => {
   dropMailTokens();
+  dropCalendarTokens();
   lockVault();
   reloadConfig();
   resetDitto();

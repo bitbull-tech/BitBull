@@ -27,7 +27,7 @@ test("there is always one Alpha Dog; it has nothing to reach out with and can't 
   assert.equal(T.ensureChief(), id, "made once");
   const p = projects.get(id)!;
   assert.equal(p.name, "Chief of Staff");
-  assert.deepEqual(B.botFor(id), { title: "Alpha Dog", dog: "hannibal", shell: false, web: false, mail: [], chief: true });
+  assert.deepEqual(B.botFor(id), { title: "Alpha Dog", dog: "hannibal", shell: false, web: false, mail: [], calendar: [], taostats: false, model: "", chief: true });
   const tried = B.setBot(id, { ...B.botFor(id), shell: true, web: true, mail: ["mb_0123456789"] });
   assert.deepEqual([tried.shell, tried.web, tried.mail, tried.chief], [false, false, [], true]);
   const base = { enabledMcp: ["github"], integrationIds: ["github"], routerMcp: ["router"] };
@@ -72,6 +72,16 @@ test("handing work over: only from the Alpha Dog, to a real bot, with a fenced r
   assert.equal(run.unattended, true, "nobody watching stays nobody watching");
   assert.match(run.prompt, /You have not seen their conversation[\s\S]*List what needs planting/);
   assert.equal(T.hasMailInIt(chat.id), false);
+  // each bot on its own model: the job runs on the bot's, not on the Alpha Dog's
+  assert.equal(sessions.list().find((x) => x.project_id === garden.id && x.title.startsWith("Alpha Dog →"))?.model, "m1", "no model chosen: the Alpha Dog's");
+  B.setBot(garden.id, { ...B.botFor(garden.id), model: "maker/garden-model-1" });
+  assert.equal(B.setBot(garden.id, { ...B.botFor(garden.id), model: "bad model; rm -rf" }).model, "", "only something shaped like a model id is kept");
+  B.setBot(garden.id, { ...B.botFor(garden.id), model: "maker/garden-model-1" });
+  const again = T.startDelegate({ parentId: chat.id, bot: "Garden Ops", task });
+  assert.ok(again.ok);
+  assert.equal(sessions.get(again.job.sessionId)?.model, "maker/garden-model-1");
+  assert.match(T.toolList(), /Garden Ops: Plants \[web\] on maker\/garden-model-1/);
+  assert.match(T.teamGuide(chief), /hand it to that bot with bots_delegate[\s\S]*don't answer it from general knowledge/);
 });
 
 test("mail stays contained: once a mail bot has reported, the chat can only brief mail bots", async () => {

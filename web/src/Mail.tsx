@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, type MailDraft, type MailState, type MsSignIn } from './api'
+import { api, type CalChange, type MailDraft, type MailState, type MsSignIn } from './api'
 import { IconCheck, IconTrash, IconX } from './icons'
 
 /** The server's reason, without the status code and JSON wrapper it travels in. */
@@ -48,13 +48,15 @@ export function MailDialog({ state, onState, onClose }: { state: MailState | nul
   }
   const waiting = state?.drafts.filter((d) => d.status === 'pending') ?? []
   const done = state?.drafts.filter((d) => d.status !== 'pending').slice(0, 8) ?? []
+  const changes = state?.calendar?.changes.filter((c) => c.status === 'pending') ?? []
+  const [calSignIn, setCalSignIn] = useState<MsSignIn | null>(null)
   const locked = state?.vault === 'locked'
 
   return (
     <div className="modal-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal bot-modal" role="dialog" aria-label="Mail">
+      <div className="modal bot-modal" role="dialog" aria-label="Mail and calendar">
         <header className="modal-head">
-          <h2>Mail</h2>
+          <h2>Mail and calendar</h2>
           <button className="icon-btn" onClick={onClose} aria-label="Close">
             <IconX />
           </button>
@@ -92,6 +94,19 @@ export function MailDialog({ state, onState, onClose }: { state: MailState | nul
           </div>
 
           <div className="field">
+            <span>Calendar changes waiting for you{changes.length ? ` (${changes.length})` : ''}</span>
+            {changes.length ? (
+              <div className="bot-preview">
+                {changes.map((c) => (
+                  <ChangeCard key={c.id} c={c} tz={state?.calendar?.tz ?? ''} busy={busy === c.id} disabled={locked} onDecide={(action) => run(c.id, () => api.calendarChange(c.id, action))} />
+                ))}
+              </div>
+            ) : (
+              <small className="muted">Nothing waiting. A bot with a calendar reads it freely; a new event, a move or a deletion waits here for your yes.</small>
+            )}
+          </div>
+
+          <div className="field">
             <span>Mailboxes</span>
             {state?.accounts.map((a) => (
               <div key={a.id} className="mail-acct">
@@ -99,6 +114,35 @@ export function MailDialog({ state, onState, onClose }: { state: MailState | nul
                   <b>{a.label}</b>
                   <small>
                     {a.address} · {a.host} · {a.bots.length ? `read by ${a.bots.join(', ')}` : 'no bot uses it yet: tick it in a bot’s settings'}
+                  </small>
+                  <small>
+                    Calendar:{' '}
+                    {a.calendar ? (
+                      <>
+                        connected{state?.calendar?.bots[a.id]?.length ? `, used by ${state.calendar.bots[a.id].join(', ')}` : ', no bot uses it yet'}.{' '}
+                        <button type="button" className="link small" onClick={() => confirm(`Disconnect the calendar of ${a.label}? The mailbox stays.`) && void run(a.id, () => api.calendarDisconnect(a.id))}>
+                          Disconnect
+                        </button>
+                      </>
+                    ) : a.provider === 'microsoft' ? (
+                      <button
+                        type="button"
+                        className="link small"
+                        disabled={locked}
+                        onClick={async () => {
+                          setError(null)
+                          try {
+                            setCalSignIn((await api.calendarConnect(a.id)).signIn)
+                          } catch (e) {
+                            setError(readable(e))
+                          }
+                        }}
+                      >
+                        Connect calendar
+                      </button>
+                    ) : (
+                      'not available for this kind of mailbox yet'
+                    )}
                   </small>
                   {(tested[a.id] ?? (a.lastError ? { ok: false, text: a.lastError } : null)) && (
                     <small className={(tested[a.id]?.ok ?? false) ? 'pound-ok' : 'pound-warn'}>{(tested[a.id] ?? { text: a.lastError }).text}</small>
@@ -129,11 +173,13 @@ export function MailDialog({ state, onState, onClose }: { state: MailState | nul
                 </button>
               </div>
             ))}
+            {calSignIn && <CodePanel signIn={calSignIn} what={`the calendar of ${calSignIn.address}`} onUpdate={setCalSignIn} onDone={(st) => (onState(st), setCalSignIn(null))} onClose={() => setCalSignIn(null)} />}
             {state && !state.accounts.length && !adding && <small className="muted">No mailboxes yet.</small>}
             {adding && state ? (
               <AddMailbox
                 providers={state.providers}
                 clientId={state.microsoftClientId ?? ''}
+                builtIn={!!state.microsoftBuiltIn}
                 busy={busy === 'add'}
                 onCancel={() => setAdding(false)}
                 onAdd={async (v) => (await run('add', () => api.mailAdd(v))) && setAdding(false)}
@@ -156,6 +202,7 @@ export function MailDialog({ state, onState, onClose }: { state: MailState | nul
 function AddMailbox({
   providers,
   clientId: savedClient,
+  builtIn,
   busy,
   onAdd,
   onCancel,
@@ -164,6 +211,8 @@ function AddMailbox({
 }: {
   providers: MailState['providers']
   clientId: string
+  /** BitBull has its own application ID with Microsoft, so none is asked for */
+  builtIn: boolean
   busy: boolean
   onAdd: (v: { provider: string; address: string; password: string; host?: string; label?: string }) => void
   onCancel: () => void
@@ -200,7 +249,7 @@ function AddMailbox({
     setStarting(true)
     onError(null)
     try {
-      setSignIn((await api.mailMicrosoftStart({ address: address.trim(), clientId: clientId.trim(), ...(label.trim() ? { label: label.trim() } : {}) })).signIn)
+      setSignIn((await api.mailMicrosoftStart({ address: address.trim(), ...(builtIn ? {} : { clientId: clientId.trim() }), ...(label.trim() ? { label: label.trim() } : {}) })).signIn)
     } catch (e) {
       onError(readable(e))
     } finally {
@@ -230,7 +279,7 @@ function AddMailbox({
                 </button>
               </li>
               <li>
-                Sign in as <b>{signIn.address}</b> and approve. Microsoft will name your own app and say it wants to read and write mail over IMAP: BitBull only reads, and saves drafts you approve.
+                Sign in as <b>{signIn.address}</b> and approve. If the page offers an account you are already signed in to and it isn’t this one, choose “Use another account”, or open the page in a private window. Microsoft will name your own app and say it wants to read and write mail over IMAP: BitBull only reads, and saves drafts you approve.
               </li>
             </ol>
             <small className="muted">Waiting for Microsoft… this box closes by itself when the mailbox opens. The code lasts about 15 minutes. Your password is typed at Microsoft, never here.</small>
@@ -272,23 +321,30 @@ function AddMailbox({
         </label>
       )}
       {p?.oauth ? (
-        <>
-          <label>
-            <span>Application (client) ID</span>
-            <input value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder="1a2b3c4d-0000-0000-0000-123456789abc" autoComplete="off" spellCheck={false} />
-            <small className="muted">{p.help}</small>
-          </label>
-          <details className="mail-done">
-            <summary>How to get the application ID (once, about five minutes)</summary>
-            <ol className="mail-steps">
-              <li>Go to entra.microsoft.com (or portal.azure.com) and sign in with any Microsoft account. Open App registrations → New registration.</li>
-              <li>Name it anything, such as “BitBull mail”. Under Supported account types choose one that includes personal Microsoft accounts. Leave Redirect URI empty. Register.</li>
-              <li>Open Authentication and switch on “Allow public client flows”. Save.</li>
-              <li>Copy the Application (client) ID from Overview and paste it above. There is no secret to create or copy.</li>
-            </ol>
-            <small className="muted">The registration is yours: Microsoft shows its name when you approve, and you can remove BitBull’s access at any time at account.microsoft.com under Privacy → Apps and services.</small>
-          </details>
-        </>
+        builtIn ? (
+          <small className="muted">{p.help}</small>
+        ) : (
+          <>
+            <p className="pound-warn small">
+              This BitBull has no Microsoft application ID of its own yet, so the simple sign-in isn’t available. Microsoft only signs people in to a registered application, and registering one now needs an Azure account. If you don’t have an ID, the quick route is to forward this mailbox to one BitBull already reads (Outlook.com → Settings → Mail → Forwarding).
+            </p>
+            <label>
+              <span>Application (client) ID, if you have one</span>
+              <input value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder="1a2b3c4d-0000-0000-0000-123456789abc" autoComplete="off" spellCheck={false} />
+              <small className="muted">{p.help}</small>
+            </label>
+            <details className="mail-done">
+              <summary>Where an application ID comes from</summary>
+              <ol className="mail-steps">
+                <li>It needs a Microsoft directory, which a personal account doesn’t have on its own: Microsoft’s routes are an Azure account (the sign-up may ask for a card to verify you) or the Microsoft 365 Developer Program. Registering the application itself is not charged for.</li>
+                <li>In the Entra admin centre: App registrations → New registration. Any name; a supported account type that includes personal Microsoft accounts; no redirect URI.</li>
+                <li>Under Authentication, switch on “Allow public client flows”.</li>
+                <li>Copy the Application (client) ID from Overview. There is no secret.</li>
+              </ol>
+              <small className="muted">One ID serves every mailbox and every install it is given to: put it in <code>.env</code> as <code>MAIL_MICROSOFT_CLIENT_ID</code> and this box goes away.</small>
+            </details>
+          </>
+        )
       ) : (
         <label>
           <span>{provider === 'gmail' ? 'App password' : 'Password'}</span>
@@ -309,12 +365,99 @@ function AddMailbox({
         <span className="grow" />
         <button type="button" className="btn" onClick={onCancel}>Cancel</button>
         {p?.oauth ? (
-          <button type="submit" className="btn primary" disabled={starting || !address.trim() || !clientId.trim()}>{starting ? 'Asking Microsoft…' : 'Sign in with Microsoft'}</button>
+          <button type="submit" className="btn primary" disabled={starting || !address.trim() || (!builtIn && !clientId.trim())}>{starting ? 'Asking Microsoft…' : 'Sign in with Microsoft'}</button>
         ) : (
           <button type="submit" className="btn primary" disabled={busy || !address.trim() || !password}>{busy ? 'Signing in…' : 'Sign in and add'}</button>
         )}
       </div>
     </form>
+  )
+}
+
+/** Finishing a Microsoft sign-in by code: the same steps whether it is for a mailbox or its calendar. */
+function CodePanel({ signIn, what, onUpdate, onDone, onClose }: { signIn: MsSignIn; what: string; onUpdate: (s: MsSignIn) => void; onDone: (s: MailState) => void; onClose: () => void }) {
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (signIn.status !== 'waiting') return
+    const t = setInterval(() => {
+      void api
+        .mailMicrosoftStatus(signIn.id)
+        .then((r) => (r.signIn.status === 'done' && r.state ? onDone(r.state) : onUpdate(r.signIn)))
+        .catch(() => onUpdate({ ...signIn, status: 'failed', error: 'BitBull lost track of the sign-in. Start again.' }))
+    }, 3000)
+    return () => clearInterval(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signIn.id, signIn.status])
+  return (
+    <div className="mail-form">
+      {signIn.status === 'failed' ? (
+        <p className="error">{signIn.error ?? 'The sign-in didn’t finish.'}</p>
+      ) : (
+        <>
+          <b>Finish at Microsoft, for {what}</b>
+          <ol className="mail-steps">
+            <li>
+              Open{' '}
+              <a href={signIn.verificationUri} target="_blank" rel="noopener noreferrer">
+                {signIn.verificationUri.replace(/^https:\/\//, '')}
+              </a>{' '}
+              in your own browser (a private window if you are signed in to another Microsoft account).
+            </li>
+            <li>
+              Type this code: <code className="mail-code">{signIn.userCode}</code>{' '}
+              <button type="button" className="btn sm" onClick={() => void navigator.clipboard.writeText(signIn.userCode).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1800)))}>
+                {copied ? 'Copied' : 'Copy'}
+              </button>
+            </li>
+            <li>
+              Sign in as <b>{signIn.address}</b> and approve. Microsoft will say the app wants full access to your calendars: BitBull reads them, and changes one only when you approve that change here.
+            </li>
+          </ol>
+          <small className="muted">Waiting for Microsoft… this closes by itself when {what} opens.</small>
+        </>
+      )}
+      <div className="form-actions">
+        <span className="grow" />
+        <button type="button" className="btn" onClick={onClose}>Close</button>
+      </div>
+    </div>
+  )
+}
+
+const VERB = { create: 'New event', update: 'Change to', delete: 'Delete' } as const
+function ChangeCard({ c, tz, busy, disabled, onDecide }: { c: CalChange; tz: string; busy: boolean; disabled?: boolean; onDecide: (action: 'approve' | 'decline') => void }) {
+  return (
+    <div className="bot-card mail-draft">
+      <div className="mail-draft-meta">
+        <b>
+          {VERB[c.action]}
+          {c.action === 'create' ? '' : ` “${c.was?.subject || 'an event'}”`}
+        </b>
+        <span className="muted">
+          {c.bot || 'A bot'}, in {c.account}
+        </span>
+        {c.why && <small className="muted">Why: {c.why}</small>}
+        {c.action !== 'create' && c.wasWhen && <small className="muted">Currently: {c.wasWhen}{tz ? ` (${tz})` : ''}</small>}
+      </div>
+      {c.action !== 'delete' && (
+        <ul className="bot-card-list">
+          {c.subject && <li><b>Title:</b> {c.subject}</li>}
+          {c.when && <li><b>When:</b> {c.when}{tz ? ` (${tz})` : ''}</li>}
+          {c.location && <li><b>Where:</b> {c.location}</li>}
+          {c.attendees.length > 0 && <li><b>Guests:</b> {c.attendees.join(', ')}</li>}
+          {c.notes && <li><b>Notes:</b> {c.notes}</li>}
+        </ul>
+      )}
+      {c.attendees.length > 0 && <small className="pound-warn">Approving makes the calendar email an invitation to {c.attendees.length === 1 ? 'this guest' : `these ${c.attendees.length} guests`}.</small>}
+      {c.action === 'delete' && <small className="pound-warn">Approving deletes the event. If it has guests, the calendar may email them a cancellation.</small>}
+      <div className="form-actions">
+        <button type="button" className="btn" disabled={busy} onClick={() => onDecide('decline')}>Decline</button>
+        <span className="grow" />
+        <button type="button" className="btn primary" disabled={busy || disabled} onClick={() => onDecide('approve')}>
+          <IconCheck size={14} /> {busy ? 'Working…' : c.action === 'delete' ? 'Approve and delete' : c.action === 'create' ? 'Approve and add' : 'Approve the change'}
+        </button>
+      </div>
+    </div>
   )
 }
 

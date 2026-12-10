@@ -46,6 +46,12 @@ export interface BotMeta {
   web: boolean
   /** mailboxes it may read and draft for; with any, web and shell are off */
   mail: string[]
+  /** calendars it may read and propose changes to; sealed the same way */
+  calendar?: string[]
+  /** may read Bittensor data from Taostats through BitBull */
+  taostats?: boolean
+  /** the model this bot runs on ('' = BitBull's default) */
+  model?: string
   /** the Alpha Dog: your first contact, which hands work to the others */
   chief?: boolean
   source?: 'grok'
@@ -64,6 +70,24 @@ export interface MailDraft {
   status: 'pending' | 'saved' | 'declined'
   createdAt: number
 }
+/** A calendar change a bot proposed, waiting for the owner */
+export interface CalChange {
+  id: string
+  accountId: string
+  account: string
+  bot: string
+  action: 'create' | 'update' | 'delete'
+  was?: { subject: string; start: string; end: string }
+  subject: string
+  allDay: boolean
+  location: string
+  attendees: string[]
+  notes: string
+  why: string
+  status: 'pending' | 'done' | 'declined'
+  when: string
+  wasWhen: string
+}
 /** A Microsoft sign-in under way: the code to type at Microsoft's page */
 export interface MsSignIn {
   id: string
@@ -79,7 +103,11 @@ export interface MailState {
   providers: { id: string; label: string; host: string; help: string; oauth?: boolean }[]
   /** the owner's Microsoft app registration, remembered from the last sign-in */
   microsoftClientId?: string
-  accounts: { id: string; label: string; address: string; provider: string; host: string; hasPassword: boolean; lastOkAt?: number; lastError?: string; bots: string[] }[]
+  /** BitBull has its own application ID with Microsoft: no ID to supply, just sign in */
+  microsoftBuiltIn?: boolean
+  accounts: { id: string; label: string; address: string; provider: string; host: string; hasPassword: boolean; lastOkAt?: number; lastError?: string; bots: string[]; calendar?: 'graph' }[]
+  /** calendars hang off mailboxes (server/src/calendar.ts) */
+  calendar?: { tz: string; changes: CalChange[]; bots: Record<string, string[]> }
   drafts: MailDraft[]
 }
 /** One bot read out of a pasted Grok Bot export (server/src/botImport.ts), before anything is created */
@@ -793,9 +821,13 @@ export const api = {
   createBot: (b: { name: string; description?: string; instructions?: string; color?: string } & Partial<BotMeta>) =>
     req<{ project: Project }>('/api/bots', { method: 'POST', body: JSON.stringify(b) }),
   setBot: (id: string, b: Partial<BotMeta>) => req<{ project: Project }>(`/api/projects/${id}/bot`, { method: 'PUT', body: JSON.stringify(b) }),
-  mail: () => req<MailState>('/api/mail'),
+  // the page says which time zone its computer is in: calendar times are shown and proposed in it
+  mail: () => req<MailState>(`/api/mail?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')}`),
+  calendarConnect: (id: string) => req<{ signIn: MsSignIn }>(`/api/calendar/${id}/connect`, { method: 'POST' }),
+  calendarDisconnect: (id: string) => req<MailState>(`/api/calendar/${id}`, { method: 'DELETE' }),
+  calendarChange: (id: string, action: 'approve' | 'decline') => req<MailState>(`/api/calendar/changes/${id}`, { method: 'POST', body: JSON.stringify({ action }) }),
   mailAdd: (v: { provider: string; address: string; password: string; host?: string; label?: string }) => req<MailState>('/api/mail/accounts', { method: 'POST', body: JSON.stringify(v) }),
-  mailMicrosoftStart: (v: { address: string; clientId: string; label?: string }) => req<{ signIn: MsSignIn }>('/api/mail/microsoft/start', { method: 'POST', body: JSON.stringify(v) }),
+  mailMicrosoftStart: (v: { address: string; clientId?: string; label?: string }) => req<{ signIn: MsSignIn }>('/api/mail/microsoft/start', { method: 'POST', body: JSON.stringify(v) }),
   mailMicrosoftStatus: (id: string) => req<{ signIn: MsSignIn; state?: MailState }>(`/api/mail/microsoft/${id}`),
   mailRemove: (id: string) => req<MailState>(`/api/mail/accounts/${id}`, { method: 'DELETE' }),
   mailTest: (id: string) => req<{ ok: boolean; text: string; state: MailState }>(`/api/mail/accounts/${id}/test`, { method: 'POST' }),

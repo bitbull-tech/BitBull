@@ -28,6 +28,7 @@ import { record } from "./activity.js";
 import { config } from "./config.js";
 import { db, sessions } from "./db.js";
 import { chatModels, type ModelInfo } from "./models.js";
+import { botModel } from "./bots.js";
 import { ensureChief, isChief } from "./botTeam.js";
 import { abortTurn, activeTurnId, collectTurn, startTurn } from "./turns.js";
 import { vaultExists, vaultUnlocked } from "./vault.js";
@@ -294,7 +295,7 @@ function chatSession(fresh = false) {
   // a fresh chat keeps the model you chose for the last one
   // Telegram talks to the Alpha Dog (botTeam.ts): the Chief of Staff, which hands jobs to the bots.
   // Its chats are on OpenCode like every bot's.
-  const s = sessions.create({ title: "Telegram", engine: "opencode", model: existing?.model ?? config.agent.defaultModel, projectId: ensureChief() });
+  const s = sessions.create({ title: "Telegram", engine: "opencode", model: botModel(ensureChief()) ?? existing?.model ?? config.agent.defaultModel, projectId: ensureChief() });
   meta.set(SESSION_KEY, s.id);
   return s;
 }

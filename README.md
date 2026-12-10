@@ -655,15 +655,18 @@ The switch at the top left flips between **BitBull** (the coder and productivity
 | Engine | OpenCode only, where BitBull decides the tools of each turn. |
 | Shell | Off unless you tick it for that bot. |
 | Web | Off unless ticked (on from the start for research jobs). Sites off the allowlist still need your approval. |
+| Taostats | Off unless ticked (on from the start for Bittensor, Trading and Mining bots). BitBull makes the calls with its own key: read-only, the v1 API only, and the bot never sees the key. Needs a Taostats key under Settings → Integrations. |
 | Subagents, the Pound | Never. |
 | Integrations, GitHub token | None until you tick each one for that bot, like any project. |
 | Runs | While BitBull is running on your PC. |
 
 A bot's opening screen shows its own dog and four starting points for the job it does (triage for a mail bot, a market brief for Trading Ops, and so on), with the model suggestion box as on any chat.
 
+**A model for each bot.** Each bot's settings have a Model: its new chats start on it, its schedules run on it, and any job the Alpha Dog hands it runs on it. Leave it on BitBull's default, or put a stronger model on judgement-heavy bots and a cheaper one on routine ones. A chat's own model picker still overrides it for that chat.
+
 ### The Alpha Dog
 
-There is always one bot you didn't have to make: **Chief of Staff**, the Alpha Dog. It is who you talk to first on the Bots side, and who answers on Telegram. Tell it what you need and it either answers or hands the job to the right bot with a brief, reads the report and tells you the outcome. It can also make a new bot when you ask for one, and will walk you through the Grok Bot import (the import itself is yours to do: you read the preview). If you import your own Chief of Staff, its instructions become the Alpha Dog's.
+There is always one bot you didn't have to make: **Chief of Staff**, the Alpha Dog. It is who you talk to first: switching to BitBull Bots lands on a chat with it (press the tab again for the whole roster), and it is who answers on Telegram. It is told to hand anything that falls in a bot's job to that bot rather than answer it itself, and each bot does the work on its own model. Tell it what you need and it either answers or hands the job to the right bot with a brief, reads the report and tells you the outcome. It can also make a new bot when you ask for one, and will walk you through the Grok Bot import (the import itself is yours to do: you read the preview). If you import your own Chief of Staff, its instructions become the Alpha Dog's.
 
 - **Nothing to reach out with.** The Alpha Dog has no web, no shell, no mailbox, no memory service and no connected services, and can't be given them. It reads every other bot's report, so it is the one place where something a stranger wrote could meet everything else.
 - **What it can give a bot it makes:** the web, through the allowlist. Never a shell, a mailbox or an integration: those stay your ticks in the bot's settings.
@@ -690,11 +693,20 @@ The first two hold whatever a model is told or tricked into trying. The third is
 - **Read-only.** Every folder is opened read-only, so nothing is marked read, moved or deleted, and reading from BitBull doesn't change what your mail app shows as unread.
 - **Drafts.** BitBull can't send mail; there is no sending code in it. A bot writes a draft, which waits under Mail. You can edit it, then **Save to Drafts** puts it in that mailbox's Drafts folder and you send it from your own mail app; or decline it.
 - **The network.** The proxy opens port 993 only to the servers of mailboxes you have added, and nothing else on that port. After updating to a version with mail, run Deploy so the proxy is rebuilt.
-- **Outlook.com, Hotmail and Live** take no password over IMAP any more, so those sign in with Microsoft. Choose that kind, give the address and an application ID, and BitBull shows a short code: you type it at Microsoft's page in your own browser, sign in there and approve. Your password is never typed into BitBull. BitBull asks for IMAP access only, with no permission to send, checks the mailbox opens, and keeps the sign-in in the vault. You can take the access away at any time in your Microsoft account under Privacy → Apps and services.
+- **Outlook.com, Hotmail and Live** take no password over IMAP any more, so those sign in with Microsoft: BitBull shows a short code, you type it at Microsoft's page in your own browser, and sign in there with your password and authenticator. Nothing is typed into BitBull. It asks for IMAP access only, with no permission to send, checks the mailbox opens, and keeps the sign-in in the vault. You can take the access away at any time in your Microsoft account under Privacy → Apps and services. IMAP must be allowed for the mailbox (Outlook.com → Settings → Mail → Forwarding and IMAP).
 
-  The application ID comes from an app registration of your own, made once: at entra.microsoft.com open App registrations → New registration, give it any name, choose a supported account type that includes personal Microsoft accounts, leave the redirect URI empty, then under Authentication switch on "Allow public client flows". Copy the Application (client) ID from Overview. There is no secret. IMAP must also be allowed for the mailbox (Outlook.com → Settings → Mail → Forwarding and IMAP).
+  Microsoft only signs people in to a registered application, so this needs an application ID. An install that has one (`MAIL_MICROSOFT_CLIENT_ID` in `.env`, or one built into BitBull) asks for nothing but the address. Without one, the form asks for an ID of your own, and since June 2024 registering one needs a Microsoft directory: an Azure account or the Microsoft 365 Developer Program. The registration itself is not charged for, but the Azure sign-up may ask for a card. If that is more than you want, forward the mailbox to one BitBull already reads.
 
-Not built yet: a browser of the bot's own for approved sign-ins.
+### Calendars: read, and propose changes for your approval
+
+A calendar hangs off a mailbox you have added and is connected separately, in the same window: **Connect calendar** on the mailbox's row. So far that is Outlook.com, Hotmail and Live calendars, through a second short Microsoft sign-in that asks for calendars only. Google calendars (Gmail and Google Workspace) need a Google sign-in, and Krystal's a CalDAV connection; neither is built yet.
+
+- **Which bot sees what.** None, until you tick a calendar in a bot's settings. A bot with a calendar is sealed like a mail bot: an invitation is a stranger's words arriving in private data, so it gets no web, no shell and no connected services.
+- **Reading is free.** A bot can list events between two dates, in your time zone (taken from the computer you open BitBull on).
+- **Changes wait for you.** A bot can't create, move or delete an event. It writes up a proposal, which waits under Mail and calendar showing what it affects, when, and who would be emailed. **Approve** makes that one change; **Decline** drops it. An event with guests makes the calendar email them, so this is also what keeps invitations from going out unasked.
+- **The Alpha Dog** treats a calendar bot like a mail bot: after it has taken that bot's report, the chat can hand work only to mail and calendar bots.
+
+Not built yet: Google and Krystal calendars; a browser of the bot's own for approved sign-ins.
 
 ## Network access
 

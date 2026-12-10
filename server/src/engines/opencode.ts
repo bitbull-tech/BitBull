@@ -441,7 +441,7 @@ function channel<T>() {
  * The per-prompt tools map. question needs an interactive answer this UI can't give yet;
  * integrations are off unless the project enables them.
  */
-export function promptTools(o: { plan?: boolean; reviewSandbox?: boolean; noDelegate?: boolean; bot?: { shell: boolean; web: boolean; mail?: boolean; chief?: boolean }; enabledMcp: string[]; integrationIds: string[]; routerMcp: string[] }): Record<string, boolean> {
+export function promptTools(o: { plan?: boolean; reviewSandbox?: boolean; noDelegate?: boolean; bot?: { shell: boolean; web: boolean; mail?: boolean; calendar?: boolean; chief?: boolean; taostats?: boolean }; enabledMcp: string[]; integrationIds: string[]; routerMcp: string[] }): Record<string, boolean> {
   const enabled = new Set(o.enabledMcp);
   return {
     question: false,
@@ -498,6 +498,10 @@ export function promptTools(o: { plan?: boolean; reviewSandbox?: boolean; noDele
       : {}),
     // The mail tools exist only for a bot that was given a mailbox (mail.ts checks again, per call).
     ...(o.bot?.mail ? {} : { "bitbull_mail_*": false }),
+    // ...and the calendar tools only for a bot that was given a calendar (calendar.ts checks again, per call).
+    ...(o.bot?.calendar ? {} : { "bitbull_calendar_*": false }),
+    // Taostats through BitBull is for a bot ticked for it; the coder side uses its shell and the skill.
+    ...(o.bot?.taostats && !o.bot.mail && !o.bot.chief ? {} : { "bitbull_taostats_*": false }),
     // Listing, making and briefing bots is the Alpha Dog's alone (botTeam.ts), and not while it is itself a bot at work.
     ...(o.bot?.chief && !o.noDelegate ? {} : { "bitbull_bots_*": false }),
   };
