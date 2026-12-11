@@ -179,7 +179,7 @@ export function Settings({
                     <div className="grow">
                       <b>Mail and calendar</b>
                       <div className="muted small">
-                        Gmail, Outlook.com, Krystal or any IMAP mailbox, for BitBull Bots to read and draft replies; Outlook.com calendars to read and propose changes to. Nothing is sent, moved, deleted or booked without your approval.{' '}
+                        Gmail, Outlook.com, Krystal or any IMAP mailbox, for BitBull Bots to read and draft replies; Outlook.com and Krystal calendars to read and propose changes to. Nothing is sent, moved, deleted or booked without your approval.{' '}
                         {mailboxes
                           ? mailboxes.accounts.length
                             ? `${mailboxes.accounts.length} mailbox${mailboxes.accounts.length === 1 ? '' : 'es'} connected: ${mailboxes.accounts.map((a) => a.label).join(', ')}.${mailboxes.vault === 'locked' ? ' Paused: the vault is locked.' : ''}`

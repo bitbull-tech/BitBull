@@ -17,6 +17,7 @@
     "@modelcontextprotocol/sdk": "^1.32.1",
     "@opencode-ai/sdk": "^1.18.35",
     "hono": "^4.13.13",
+    "ical.js": "2.2.1",
     "imapflow": "2.12.2",
     "opencode-ai": "^1.18.35",
     "postal-mime": "4.2.1",

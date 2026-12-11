@@ -50,6 +50,8 @@ export function MailDialog({ state, onState, onClose }: { state: MailState | nul
   const done = state?.drafts.filter((d) => d.status !== 'pending').slice(0, 8) ?? []
   const changes = state?.calendar?.changes.filter((c) => c.status === 'pending') ?? []
   const [calSignIn, setCalSignIn] = useState<MsSignIn | null>(null)
+  // a Krystal calendar that didn't connect on the mail server: why, and a place to name the right server
+  const [davHelp, setDavHelp] = useState<{ id: string; error: string; server: string } | null>(null)
   const locked = state?.vault === 'locked'
 
   return (
@@ -98,7 +100,7 @@ export function MailDialog({ state, onState, onClose }: { state: MailState | nul
             {changes.length ? (
               <div className="bot-preview">
                 {changes.map((c) => (
-                  <ChangeCard key={c.id} c={c} tz={state?.calendar?.tz ?? ''} busy={busy === c.id} disabled={locked} onDecide={(action) => run(c.id, () => api.calendarChange(c.id, action))} />
+                  <ChangeCard key={c.id} c={c} quiet={state?.accounts.find((a) => a.id === c.accountId)?.calendar === 'caldav'} tz={state?.calendar?.tz ?? ''} busy={busy === c.id} disabled={locked} onDecide={(action) => run(c.id, () => api.calendarChange(c.id, action))} />
                 ))}
               </div>
             ) : (
@@ -140,10 +142,63 @@ export function MailDialog({ state, onState, onClose }: { state: MailState | nul
                       >
                         Connect calendar
                       </button>
+                    ) : a.provider === 'gmail' ? (
+                      'Google calendars need a Google sign-in, which isn’t built yet'
                     ) : (
-                      'not available for this kind of mailbox yet'
+                      <button
+                        type="button"
+                        className="link small"
+                        disabled={locked || busy === `cal-${a.id}`}
+                        title="The calendar that comes with this mailbox on its own server. It uses the mailbox’s password, already in the vault."
+                        onClick={async () => {
+                          setError(null)
+                          setBusy(`cal-${a.id}`)
+                          try {
+                            onState((await api.calendarConnectDav(a.id)).state)
+                            setDavHelp(null)
+                          } catch (e) {
+                            setDavHelp({ id: a.id, error: readable(e), server: '' })
+                          } finally {
+                            setBusy(null)
+                          }
+                        }}
+                      >
+                        {busy === `cal-${a.id}` ? 'Connecting…' : 'Connect calendar'}
+                      </button>
                     )}
                   </small>
+                  {davHelp?.id === a.id && (
+                    <div className="dav-help">
+                      <small className="pound-warn">{davHelp.error}</small>
+                      <small>
+                        BitBull tried the mail server ({a.host}). If the calendar lives on another server name, your host’s control panel shows it under Email → Calendars and Contacts (the part before :2080). Enter it and try again.
+                      </small>
+                      <div className="dav-help-row">
+                        <input value={davHelp.server} onChange={(e) => setDavHelp({ ...davHelp, server: e.target.value })} placeholder="e.g. server.yourhost.net" spellCheck={false} />
+                        <button
+                          type="button"
+                          className="btn sm"
+                          disabled={!davHelp.server.trim() || busy === `cal-${a.id}`}
+                          onClick={async () => {
+                            setBusy(`cal-${a.id}`)
+                            try {
+                              onState((await api.calendarConnectDav(a.id, davHelp.server.trim())).state)
+                              setDavHelp(null)
+                            } catch (e) {
+                              setDavHelp({ ...davHelp, error: readable(e) })
+                            } finally {
+                              setBusy(null)
+                            }
+                          }}
+                        >
+                          Try this server
+                        </button>
+                        <button type="button" className="link small" onClick={() => setDavHelp(null)}>
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   {(tested[a.id] ?? (a.lastError ? { ok: false, text: a.lastError } : null)) && (
                     <small className={(tested[a.id]?.ok ?? false) ? 'pound-ok' : 'pound-warn'}>{(tested[a.id] ?? { text: a.lastError }).text}</small>
                   )}
@@ -425,7 +480,7 @@ function CodePanel({ signIn, what, onUpdate, onDone, onClose }: { signIn: MsSign
 }
 
 const VERB = { create: 'New event', update: 'Change to', delete: 'Delete' } as const
-function ChangeCard({ c, tz, busy, disabled, onDecide }: { c: CalChange; tz: string; busy: boolean; disabled?: boolean; onDecide: (action: 'approve' | 'decline') => void }) {
+function ChangeCard({ c, tz, busy, disabled, onDecide, quiet }: { c: CalChange; /** a calendar that emails nobody (Krystal): guests are only recorded */ quiet?: boolean; tz: string; busy: boolean; disabled?: boolean; onDecide: (action: 'approve' | 'decline') => void }) {
   return (
     <div className="bot-card mail-draft">
       <div className="mail-draft-meta">
@@ -448,8 +503,8 @@ function ChangeCard({ c, tz, busy, disabled, onDecide }: { c: CalChange; tz: str
           {c.notes && <li><b>Notes:</b> {c.notes}</li>}
         </ul>
       )}
-      {c.attendees.length > 0 && <small className="pound-warn">Approving makes the calendar email an invitation to {c.attendees.length === 1 ? 'this guest' : `these ${c.attendees.length} guests`}.</small>}
-      {c.action === 'delete' && <small className="pound-warn">Approving deletes the event. If it has guests, the calendar may email them a cancellation.</small>}
+      {c.attendees.length > 0 && (quiet ? <small className="muted">Guests are recorded on the event. This calendar doesn’t email them: invite them yourself if they need to know.</small> : <small className="pound-warn">Approving makes the calendar email an invitation to {c.attendees.length === 1 ? 'this guest' : `these ${c.attendees.length} guests`}.</small>)}
+      {c.action === 'delete' && <small className="pound-warn">Approving deletes the event.{quiet ? '' : ' If it has guests, the calendar may email them a cancellation.'}</small>}
       <div className="form-actions">
         <button type="button" className="btn" disabled={busy} onClick={() => onDecide('decline')}>Decline</button>
         <span className="grow" />

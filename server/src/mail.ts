@@ -63,7 +63,9 @@ export interface MailAccount {
   /** the owner's app registration the sign-in runs as */
   clientId?: string;
   /** this account's calendar is connected too, and how (calendar.ts) */
-  calendar?: "graph";
+  calendar?: "graph" | "caldav";
+  /** for a CalDAV calendar: the calendar's address on the mailbox's server (caldav.ts) */
+  calendarUrl?: string;
   addedAt: number;
   lastOkAt?: number;
   lastError?: string;
@@ -511,12 +513,14 @@ export function setMailSecret(key: string, value: string | null) {
   setPassword(key, value);
 }
 /** Mark (or unmark) an account's calendar as connected. */
-export function setAccountCalendar(id: string, kind: MailAccount["calendar"] | null) {
+export function setAccountCalendar(id: string, kind: MailAccount["calendar"] | null, url?: string) {
   const all = listAccounts();
   const a = all.find((x) => x.id === id);
   if (!a) return;
   if (kind) a.calendar = kind;
   else delete a.calendar;
+  if (kind === "caldav" && url) a.calendarUrl = url;
+  else delete a.calendarUrl;
   setMeta(KEY, all);
 }
 

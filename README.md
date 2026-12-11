@@ -699,7 +699,12 @@ The first two hold whatever a model is told or tricked into trying. The third is
 
 ### Calendars: read, and propose changes for your approval
 
-A calendar hangs off a mailbox you have added and is connected separately, in the same window: **Connect calendar** on the mailbox's row. So far that is Outlook.com, Hotmail and Live calendars, through a second short Microsoft sign-in that asks for calendars only. Google calendars (Gmail and Google Workspace) need a Google sign-in, and Krystal's a CalDAV connection; neither is built yet.
+A calendar hangs off a mailbox you have added and is connected separately, in the same window: **Connect calendar** on the mailbox's row. Two kinds work so far:
+
+- **Outlook.com, Hotmail and Live**, through a second short Microsoft sign-in that asks for calendars only.
+- **Krystal, and other cPanel hosts**, where every mailbox comes with a calendar on the same server (CalDAV, on port 2080). There is nothing to sign in to: it uses the mailbox's own password, already in the vault. BitBull tries the mail server first; if the calendar lives under another server name, the mailbox's row asks for it (your host's control panel shows it under Email → Calendars and Contacts). BitBull's network opens that one port to that one server and nothing else. Repeating events are read, but BitBull won't rewrite or delete one: change those in your own calendar app. Guests named on an event are recorded on it and not emailed.
+
+Google calendars (Gmail and Google Workspace) need a Google sign-in, which isn't built yet.
 
 - **Which bot sees what.** None, until you tick a calendar in a bot's settings. A bot with a calendar is sealed like a mail bot: an invitation is a stranger's words arriving in private data, so it gets no web, no shell and no connected services.
 - **Reading is free.** A bot can list events between two dates, in your time zone (taken from the computer you open BitBull on).
@@ -718,7 +723,7 @@ A bot can watch Discord channels and tell you what matters: on demand, as a sche
 - **Each thing once.** A bot can ask for what arrived since it last looked, so a check every hour reports a message one time.
 - **Alerts without noise.** Give the bot a schedule with "send the result to Telegram" ticked, and tell it to speak up only when something matters. When nothing does it answers `NOTHING TO REPORT`, and that reply stays in the chat instead of going to your phone. This works for any schedule, not only Discord ones.
 
-Not built yet: watching Telegram groups; Google and Krystal calendars; a browser of the bot's own for approved sign-ins.
+Not built yet: watching Telegram groups; Google calendars; a browser of the bot's own for approved sign-ins.
 
 ## Network access
 

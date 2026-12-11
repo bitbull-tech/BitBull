@@ -109,12 +109,12 @@ function BotResources({
   )
   const box = (id: string, cal: boolean) => {
     const a = account(id)
-    const working = a && (cal ? a.calendar === 'graph' : a.hasPassword) && !a.lastError
+    const working = a && (cal ? !!a.calendar : a.hasPassword) && !a.lastError
     return (
       <div className="res-item" key={id}>
         <div className="res-line">
           <b>{a ? a.label : 'Removed'}</b>
-          {a ? locked ? <span className="pill warn">vault locked</span> : working ? <span className="pill ok">connected</span> : <span className="pill bad">{cal && a.calendar !== 'graph' ? 'not signed in' : 'needs attention'}</span> : <span className="pill bad">gone</span>}
+          {a ? locked ? <span className="pill warn">vault locked</span> : working ? <span className="pill ok">connected</span> : <span className="pill bad">{cal && !a.calendar ? 'not connected' : 'needs attention'}</span> : <span className="pill bad">gone</span>}
         </div>
         <div className="res-sub mono">{a ? a.address : `This ${cal ? 'calendar' : 'mailbox'} was removed from BitBull.`}</div>
         {a?.lastError && !locked && <div className="res-sub error">{a.lastError}</div>}

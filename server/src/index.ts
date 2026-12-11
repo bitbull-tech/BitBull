@@ -60,8 +60,8 @@ import { botFor, botModel, castFor, dogsTaken, DOGS, isBot, setBot, unsetBot } f
 import { createImported, EXPORT_PROMPT, parseExport } from "./botImport.js";
 import { ensureChief } from "./botTeam.js";
 import { DiscordError, discordAvailable, discordState, removeDiscord, setDiscordToken, setWatched } from "./discord.js";
-import { calendarState, connectMicrosoftCalendar, decideChange as decideCalendarChange, disconnectCalendar, dropCalendarTokens, setOwnerTz } from "./calendar.js";
-import { addAccount, decideDraft, MailError, mailHostOpen, mailState, dropMailTokens, microsoftSignIn, removeAccount, startMicrosoft, testAccount } from "./mail.js";
+import { calendarState, connectCaldavCalendar, connectMicrosoftCalendar, davHostOpen, decideChange as decideCalendarChange, disconnectCalendar, dropCalendarTokens, setOwnerTz } from "./calendar.js";
+import { addAccount, decideDraft, getAccount as getMailAccount, MailError, mailHostOpen, mailState, dropMailTokens, microsoftSignIn, removeAccount, startMicrosoft, testAccount } from "./mail.js";
 import { benchState, startBench } from "./houndBench.js";
 import { disconnect as saygmDisconnect, finishConnect as saygmFinish, SAYGM_CALLBACK, saygmConnectState, startConnect as saygmConnect } from "./saygmConnect.js";
 import { probeModel } from "./modelProbe.js";
@@ -474,6 +474,8 @@ app.get("/internal/egress/check", async (c) => {
   if (!(await fromEgress(remote))) return c.text("ERR", 403);
   // port 993 (squid.conf asks with mail=1): open only to a mailbox the owner added, whatever else is approved
   if (c.req.query("mail")) return c.text(mailHostOpen(c.req.query("host") ?? "") ? "OK" : "ERR");
+  // port 2080 (dav=1): open only to a server the owner connected a calendar on
+  if (c.req.query("dav")) return c.text(davHostOpen(c.req.query("host") ?? "") ? "OK" : "ERR");
   return c.text(proxyCheck(c.req.query("host") ?? "") ? "OK" : "ERR");
 });
 
@@ -906,6 +908,13 @@ app.get("/api/mail", (c) => {
 });
 app.post("/api/calendar/:id/connect", async (c) => {
   try {
+    // a Microsoft calendar starts a sign-in; a Krystal (CalDAV) one connects there and then with the mailbox's password
+    const a = getMailAccount(c.req.param("id"));
+    if (a && a.provider !== "microsoft") {
+      const body = z.object({ server: z.string().max(253).optional() }).parse(await c.req.json().catch(() => ({})));
+      const r = await connectCaldavCalendar(a.id, body.server);
+      return c.json({ connected: r.calendar, state: mailAndCalendar() }, 201);
+    }
     return c.json({ signIn: await connectMicrosoftCalendar(c.req.param("id")) }, 201);
   } catch (e) {
     return mailFail(c, e);
