@@ -325,6 +325,31 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
   const [botImport, setBotImport] = useState(false)
   const [mailOpen, setMailOpen] = useState(false)
   const [mail, setMail] = useState<MailState | null>(null)
+  // Back from Google's sign-in page (Mail.tsx sent the browser there): the address carries a one-time
+  // code and the state BitBull issued. Finish the sign-in, clean the address, and say how it went.
+  const [mailNotice, setMailNotice] = useState<{ ok: boolean; text: string } | null>(null)
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search)
+    const st = q.get('state') ?? ''
+    if (!st.startsWith('gcal_')) return
+    const code = q.get('code') ?? ''
+    const refused = q.get('error')
+    // the code works once: take it out of the address bar and the history before anything else
+    window.history.replaceState(null, '', window.location.pathname)
+    setMailOpen(true)
+    if (!code) {
+      setMailNotice({ ok: false, text: refused === 'access_denied' ? 'The Google sign-in was cancelled, so the calendar was not connected.' : `Google did not complete the sign-in${refused ? ` (${refused.slice(0, 80)})` : ''}.` })
+      return
+    }
+    setMailNotice({ ok: true, text: 'Finishing the Google sign-in…' })
+    void api
+      .calendarGoogleFinish(st, code)
+      .then((r) => {
+        setMail(r.state)
+        setMailNotice({ ok: true, text: `Calendar connected${r.connected ? `: ${r.connected}` : ''}. Tick it for a bot in that bot’s settings.` })
+      })
+      .catch((e) => setMailNotice({ ok: false, text: e instanceof Error ? e.message : String(e) }))
+  }, [])
   const [discordOpen, setDiscordOpen] = useState(false)
   const [discord, setDiscord] = useState<DiscordState | null>(null)
   // drafts bots have written arrive while you are elsewhere: look now and then while on the Bots side
@@ -1405,7 +1430,7 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
           }}
         />
       )}
-      {mailOpen && <MailDialog state={mail} onState={setMail} onClose={() => setMailOpen(false)} />}
+      {mailOpen && <MailDialog state={mail} onState={setMail} onClose={() => (setMailOpen(false), setMailNotice(null))} notice={mailNotice} />}
       {discordOpen && <DiscordDialog state={discord} onState={setDiscord} onClose={() => setDiscordOpen(false)} />}
       {botImport && (
         <BotImportDialog

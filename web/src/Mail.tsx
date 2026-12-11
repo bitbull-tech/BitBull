@@ -19,7 +19,7 @@ function readable(e: unknown): string {
  * written that wait for the owner. BitBull never sends: approving a draft saves it to that
  * mailbox's Drafts folder.
  */
-export function MailDialog({ state, onState, onClose }: { state: MailState | null; onState: (s: MailState) => void; onClose: () => void }) {
+export function MailDialog({ state, onState, onClose, notice }: { state: MailState | null; onState: (s: MailState) => void; onClose: () => void; /** said at the top: how a Google sign-in that just came back went */ notice?: { ok: boolean; text: string } | null }) {
   const [adding, setAdding] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -50,6 +50,8 @@ export function MailDialog({ state, onState, onClose }: { state: MailState | nul
   const done = state?.drafts.filter((d) => d.status !== 'pending').slice(0, 8) ?? []
   const changes = state?.calendar?.changes.filter((c) => c.status === 'pending') ?? []
   const [calSignIn, setCalSignIn] = useState<MsSignIn | null>(null)
+  // the first Gmail calendar: Google needs an OAuth client of the owner's own, registered once
+  const [googleSetup, setGoogleSetup] = useState<string | null>(null)
   // a Krystal calendar that didn't connect on the mail server: why, and a place to name the right server
   const [davHelp, setDavHelp] = useState<{ id: string; error: string; server: string } | null>(null)
   const locked = state?.vault === 'locked'
@@ -64,6 +66,7 @@ export function MailDialog({ state, onState, onClose }: { state: MailState | nul
           </button>
         </header>
         <div className="modal-body form">
+          {notice && <p className={notice.ok ? 'pound-ok' : 'error'}>{notice.text}</p>}
           <p className="pound-lede">
             BitBull reads these mailboxes for the bots you tick them for, and never changes them: nothing is marked read, moved or deleted. It can’t send mail. A bot’s reply waits here; when you approve it, it goes to that mailbox’s Drafts folder for you to send.
           </p>
@@ -100,7 +103,7 @@ export function MailDialog({ state, onState, onClose }: { state: MailState | nul
             {changes.length ? (
               <div className="bot-preview">
                 {changes.map((c) => (
-                  <ChangeCard key={c.id} c={c} quiet={state?.accounts.find((a) => a.id === c.accountId)?.calendar === 'caldav'} tz={state?.calendar?.tz ?? ''} busy={busy === c.id} disabled={locked} onDecide={(action) => run(c.id, () => api.calendarChange(c.id, action))} />
+                  <ChangeCard key={c.id} c={c} quiet={['caldav', 'google'].includes(state?.accounts.find((a) => a.id === c.accountId)?.calendar ?? '')} tz={state?.calendar?.tz ?? ''} busy={busy === c.id} disabled={locked} onDecide={(action) => run(c.id, () => api.calendarChange(c.id, action))} />
                 ))}
               </div>
             ) : (
@@ -143,7 +146,26 @@ export function MailDialog({ state, onState, onClose }: { state: MailState | nul
                         Connect calendar
                       </button>
                     ) : a.provider === 'gmail' ? (
-                      'Google calendars need a Google sign-in, which isn’t built yet'
+                      <button
+                        type="button"
+                        className="link small"
+                        disabled={locked || busy === `cal-${a.id}`}
+                        title="Signs in at Google’s own page and comes back here. An app password opens Gmail’s mail but not its calendar."
+                        onClick={async () => {
+                          setError(null)
+                          if (!state?.calendar?.google?.ready) return setGoogleSetup(a.id)
+                          setBusy(`cal-${a.id}`)
+                          try {
+                            // off to Google; it sends the browser back to this address, and App.tsx finishes the sign-in
+                            window.location.assign((await api.calendarConnectGoogle(a.id)).google.url)
+                          } catch (e) {
+                            setError(readable(e))
+                            setBusy(null)
+                          }
+                        }}
+                      >
+                        {busy === `cal-${a.id}` ? 'Opening Google…' : 'Connect calendar'}
+                      </button>
                     ) : (
                       <button
                         type="button"
@@ -167,6 +189,16 @@ export function MailDialog({ state, onState, onClose }: { state: MailState | nul
                       </button>
                     )}
                   </small>
+                  {googleSetup === a.id && (
+                    <GoogleSetup
+                      clientId={state?.calendar?.google?.clientId ?? ''}
+                      onCancel={() => setGoogleSetup(null)}
+                      onSave={async (id, secret) => {
+                        onState(await api.calendarGoogleClient(id, secret))
+                        window.location.assign((await api.calendarConnectGoogle(a.id)).google.url)
+                      }}
+                    />
+                  )}
                   {davHelp?.id === a.id && (
                     <div className="dav-help">
                       <small className="pound-warn">{davHelp.error}</small>
@@ -426,6 +458,98 @@ function AddMailbox({
         )}
       </div>
     </form>
+  )
+}
+
+/** The one-off part of Google calendars: the owner's own OAuth client, made in Google Cloud. */
+function GoogleSetup({ clientId, onSave, onCancel }: { clientId: string; onSave: (clientId: string, secret: string) => Promise<void>; onCancel: () => void }) {
+  const [id, setId] = useState(clientId)
+  const [secret, setSecret] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
+  const back = window.location.origin
+  const local = /^http:\/\/localhost(:\d+)?$/.test(back) || back.startsWith('https://')
+  return (
+    <div className="mail-form">
+      <b>Set up Google sign-in (once, for all your Gmail calendars)</b>
+      <small className="muted">Google only opens a calendar to an app registered with it. You register BitBull as your own app, which takes about ten minutes and costs nothing. Nothing is shared with anyone: the app is yours alone.</small>
+      {!local && <small className="pound-warn">Open BitBull at http://localhost (not {back}) before you start: Google only sends a sign-in back to localhost or an https address.</small>}
+      <ol className="mail-steps">
+        <li>
+          Open{' '}
+          <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noreferrer">
+            console.cloud.google.com
+          </a>{' '}
+          signed in to your personal Google account, and create a project (any name, for example “BitBull”).
+        </li>
+        <li>
+          In that project, enable the{' '}
+          <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noreferrer">
+            Google Calendar API
+          </a>
+          .
+        </li>
+        <li>
+          Open{' '}
+          <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noreferrer">
+            Google Auth Platform
+          </a>{' '}
+          and press Get started: app name “BitBull”, your email, audience <b>External</b>.
+        </li>
+        <li>
+          Under <b>Audience</b>, press <b>Publish app</b>. Left in “Testing”, Google ends every sign-in after seven days. You don’t need Google’s verification: with it unverified you see a warning screen once per account and continue past it.
+        </li>
+        <li>
+          Under <b>Clients</b>, create a client of type <b>Web application</b>. Under “Authorised redirect URIs” add exactly:
+          <span className="mail-code-row">
+            <code>{back}</code>
+            <button
+              type="button"
+              className="btn sm"
+              onClick={() => {
+                void navigator.clipboard?.writeText(back).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)))
+              }}
+            >
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+          </span>
+        </li>
+        <li>Copy the client ID and client secret it shows you into the boxes below.</li>
+      </ol>
+      <label>
+        <span>Client ID</span>
+        <input value={id} onChange={(e) => setId(e.target.value)} placeholder="1234567890-abc….apps.googleusercontent.com" spellCheck={false} autoComplete="off" />
+      </label>
+      <label>
+        <span>Client secret</span>
+        <input type="password" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder="GOCSPX-…" spellCheck={false} autoComplete="off" />
+        <small className="muted">Kept in BitBull’s vault and never shown again. Your Google password is never typed here: you sign in on Google’s own page.</small>
+      </label>
+      {error && <p className="error">{error}</p>}
+      <div className="form-actions">
+        <button type="button" className="btn" onClick={onCancel} disabled={busy}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="btn primary"
+          disabled={busy || !id.trim() || !secret.trim()}
+          onClick={async () => {
+            setBusy(true)
+            setError(null)
+            try {
+              await onSave(id.trim(), secret.trim())
+            } catch (e) {
+              setError(readable(e))
+              setBusy(false)
+            }
+          }}
+        >
+          {busy ? 'Opening Google…' : 'Save and sign in at Google'}
+        </button>
+      </div>
+    </div>
   )
 }
 

@@ -704,7 +704,12 @@ A calendar hangs off a mailbox you have added and is connected separately, in th
 - **Outlook.com, Hotmail and Live**, through a second short Microsoft sign-in that asks for calendars only.
 - **Krystal, and other cPanel hosts**, where every mailbox comes with a calendar on the same server (CalDAV, on port 2080). There is nothing to sign in to: it uses the mailbox's own password, already in the vault. BitBull tries the mail server first; if the calendar lives under another server name, the mailbox's row asks for it (your host's control panel shows it under Email → Calendars and Contacts). BitBull's network opens that one port to that one server and nothing else. Repeating events are read, but BitBull won't rewrite or delete one: change those in your own calendar app. Guests named on an event are recorded on it and not emailed.
 
-Google calendars (Gmail and Google Workspace) need a Google sign-in, which isn't built yet.
+- **Gmail and Google Workspace**, through a Google sign-in. An app password opens Gmail's mail but not its calendar, and Google only opens a calendar to an app registered with it, so the first time you press Connect calendar on a Gmail mailbox BitBull walks you through registering it as your own app in Google Cloud (free, about ten minutes, done once for all your Gmail calendars): create a project, enable the Google Calendar API, set up Google Auth Platform as External and **publish** it, then create a Web application client whose redirect URI is the address BitBull is open at (`http://localhost:8787`, shown to copy). You paste the client ID and secret into BitBull; the secret goes into the vault. After that each calendar is one sign-in on Google's own page, which comes back to BitBull. Things to know:
+  - BitBull asks for calendar events and who signed in, nothing else: no mail, no contacts, no Drive. It uses the primary calendar.
+  - Sign in as the mailbox's own Google account. If the browser picks another one, BitBull says which and changes nothing.
+  - Leave the Google project in "Testing" and Google ends every sign-in after seven days. Published but unverified, you see Google's warning screen once per account and continue past it.
+  - A Workspace account's administrator can block apps the organisation hasn't approved; if Google refuses the sign-in, that is where to look.
+  - Guests named on an event are recorded on it and not emailed. A change to one occurrence of a repeating event changes that occurrence only.
 
 - **Which bot sees what.** None, until you tick a calendar in a bot's settings. A bot with a calendar is sealed like a mail bot: an invitation is a stranger's words arriving in private data, so it gets no web, no shell and no connected services.
 - **Reading is free.** A bot can list events between two dates, in your time zone (taken from the computer you open BitBull on).
@@ -723,7 +728,7 @@ A bot can watch Discord channels and tell you what matters: on demand, as a sche
 - **Each thing once.** A bot can ask for what arrived since it last looked, so a check every hour reports a message one time.
 - **Alerts without noise.** Give the bot a schedule with "send the result to Telegram" ticked, and tell it to speak up only when something matters. When nothing does it answers `NOTHING TO REPORT`, and that reply stays in the chat instead of going to your phone. This works for any schedule, not only Discord ones.
 
-Not built yet: watching Telegram groups; Google calendars; a browser of the bot's own for approved sign-ins.
+Not built yet: watching Telegram groups; a browser of the bot's own for approved sign-ins.
 
 ## Network access
 

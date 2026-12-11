@@ -63,7 +63,7 @@ export interface MailAccount {
   /** the owner's app registration the sign-in runs as */
   clientId?: string;
   /** this account's calendar is connected too, and how (calendar.ts) */
-  calendar?: "graph" | "caldav";
+  calendar?: "graph" | "caldav" | "google";
   /** for a CalDAV calendar: the calendar's address on the mailbox's server (caldav.ts) */
   calendarUrl?: string;
   addedAt: number;

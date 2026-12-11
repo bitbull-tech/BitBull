@@ -5,7 +5,8 @@
  * sign-in of its own, so connecting or losing one never disturbs the other. Two kinds:
  * Microsoft (Outlook.com, Hotmail, Live) through Microsoft Graph, and CalDAV (caldav.ts) for
  * Krystal and other hosts whose mailboxes come with a calendar on the same server, signed in to
- * with the mailbox's own password. Google calendars need a Google sign-in, which isn't built yet.
+ * with the mailbox's own password; and Google (gcal.ts) for Gmail and Google Workspace mailboxes,
+ * through a Google sign-in with the owner's own OAuth client.
  *
  * The shape is mail's:
  *   - BitBull holds the sign-in (in the vault) and makes every call; a bot only asks BitBull.
@@ -18,11 +19,12 @@
  */
 import { randomBytes } from "node:crypto";
 import { db, projects } from "./db.js";
-import { record } from "./activity.js";
+import { addSecretSource, record } from "./activity.js";
 import { botFor } from "./bots.js";
 import { addBuiltIn } from "./egress.js";
 import { getAccount, listAccounts, MailError, mailSecret, microsoftCodeFlow, microsoftRenew, setAccountCalendar, setMailSecret, type MailAccount, type MsSignIn } from "./mail.js";
 import { vaultUnlocked } from "./vault.js";
+import { GOOGLE_HOSTS, dropGoogleTokens, finishGoogle, gCreate, gDelete, gEvents, gGet, gUpdate, googleBusy, googleClientState, googleSecrets, keepGoogleToken, setGoogleClient, startGoogle } from "./gcal.js";
 import { DAV_PORT, davCreate, davDelete, davDiscover, davEvents, davGet, davUpdate, validDavUrl, type DavTarget } from "./caldav.js";
 
 const GRAPH = "https://graph.microsoft.com/v1.0";
@@ -88,7 +90,8 @@ export function setCalendarHttp(f: Http | null) {
 }
 
 const tokens = new Map<string, { token: string; until: number }>();
-export const dropCalendarTokens = () => tokens.clear();
+export const dropCalendarTokens = () => (tokens.clear(), dropGoogleTokens());
+addSecretSource(googleSecrets);
 const secretKey = (id: string) => `cal_${id}`;
 
 async function tokenFor(a: MailAccount): Promise<string> {
@@ -164,6 +167,7 @@ const toEvent = (g: G): CalEvent => ({
 const FIELDS = "id,subject,start,end,isAllDay,location,organizer,attendees,bodyPreview,isCancelled";
 async function eventsBetween(a: MailAccount, from: Date, to: Date): Promise<CalEvent[]> {
   if (a.calendar === "caldav") return davEvents(davTarget(a), from, to, ownerTz());
+  if (a.calendar === "google") return gEvents(a, from, to);
   const q = new URLSearchParams({ startDateTime: from.toISOString(), endDateTime: to.toISOString(), $select: FIELDS, $orderby: "start/dateTime", $top: "100" });
   const r = await graph(a, "GET", `/me/calendarView?${q}`);
   return (Array.isArray(r.value) ? (r.value as G[]) : []).map(toEvent).filter((e) => e.id && e.start);
@@ -203,7 +207,7 @@ export async function connectCaldavCalendar(accountId: string, server?: string):
   const a = getAccount(accountId);
   if (!a) throw new MailError("No such mailbox");
   if (a.provider === "microsoft") throw new MailError("An Outlook.com calendar connects with a Microsoft sign-in.");
-  if (a.provider === "gmail") throw new MailError("Google calendars need a Google sign-in, which isn't built yet. An app password opens Gmail's mail but not its calendar.");
+  if (a.provider === "gmail") throw new MailError("A Gmail calendar connects with a Google sign-in. An app password opens Gmail's mail but not its calendar.");
   if (!vaultUnlocked()) throw new MailError("Unlock the vault first: the mailbox password the calendar uses is kept there.");
   const password = mailSecret(a.id);
   if (!password || password.startsWith("oauth:")) throw new MailError("This mailbox has no saved password to open its calendar with.");
@@ -219,6 +223,30 @@ export async function connectCaldavCalendar(accountId: string, server?: string):
   }
 }
 export { DAV_PORT };
+
+// ---------- Google: a sign-in at Google's own page, with the owner's own OAuth client (gcal.ts) ----------
+
+export { setGoogleClient };
+/** Start connecting a Gmail mailbox's calendar: the page then sends the owner to Google. */
+export function connectGoogleCalendar(accountId: string, origin: unknown): { url: string } {
+  const a = getAccount(accountId);
+  if (!a) throw new MailError("No such mailbox");
+  if (a.provider !== "gmail") throw new MailError("Only a Gmail or Google Workspace mailbox has a Google calendar.");
+  return startGoogle(a, origin);
+}
+/** The browser came back from Google with a code. */
+export async function finishGoogleCalendar(state: unknown, code: unknown): Promise<string> {
+  const id = await finishGoogle(state, code, (accountId, refresh, access, expiresIn) => {
+    setMailSecret(secretKey(accountId), `oauth:${refresh}`);
+    setAccountCalendar(accountId, "google");
+    keepGoogleToken(accountId, access, expiresIn);
+  });
+  const a = getAccount(id);
+  record({ level: "info", source: "config", message: `Calendar connected: ${a?.label ?? "a Gmail mailbox"} (Google). No bot can use it until you tick it for that bot; changes always wait for your approval.` });
+  return a?.label ?? "";
+}
+// Google's sign-in and calendar services are reachable from BitBull only while a Google calendar is connected or being connected
+addBuiltIn(() => (googleBusy() || listAccounts().some((a) => a.calendar === "google") ? GOOGLE_HOSTS.map((host) => ({ host, why: "Google calendar" })) : []));
 
 // ---------- connecting a calendar (the owner) ----------
 
@@ -265,7 +293,7 @@ export function disconnectCalendar(accountId: string) {
   const a = getAccount(accountId);
   if (!a?.calendar) return;
   // a CalDAV calendar has no sign-in of its own to forget: it used the mailbox's password
-  if (a.calendar === "graph" && vaultUnlocked()) setMailSecret(secretKey(a.id), null);
+  if (a.calendar !== "caldav" && vaultUnlocked()) setMailSecret(secretKey(a.id), null);
   setAccountCalendar(a.id, null);
   tokens.delete(a.id);
   setMeta(CHANGES, loadChanges().filter((c) => c.accountId !== a.id || c.status !== "pending"));
@@ -392,7 +420,7 @@ export async function toolPropose(
   if (action !== "create") {
     eventId = String(q.event_id ?? "").trim();
     if (!EVENT_ID.test(eventId)) throw new MailError("Give the event's id exactly as calendar_events showed it.");
-    const g = a.calendar === "caldav" ? (await davGet(davTarget(a), eventId, ownerTz())).event : toEvent(await graph(a, "GET", `/me/events/${encodeURIComponent(eventId)}?$select=${FIELDS}`));
+    const g = a.calendar === "caldav" ? (await davGet(davTarget(a), eventId, ownerTz())).event : a.calendar === "google" ? await gGet(a, eventId) : toEvent(await graph(a, "GET", `/me/events/${encodeURIComponent(eventId)}?$select=${FIELDS}`));
     was = { subject: g.subject, start: g.start, end: g.end };
   }
   const allDay = q.all_day === true;
@@ -427,7 +455,7 @@ export async function toolPropose(
   };
   setMeta(CHANGES, [...all.slice(-200), c]);
   record({ level: "info", source: "calendar", message: `${c.bot || "A bot"} proposed a calendar change for your approval: ${action} "${c.subject || was?.subject || ""}"`, sessionId });
-  return `Proposal held for the owner (${c.id}). Nothing in the calendar has changed. The owner sees it under BitBull Bots → Mail and approves or declines it${c.attendees.length ? (a.calendar === "caldav" ? "; the guests will be recorded on the event but not emailed" : "; approving will make Microsoft email the guests") : ""}. Tell the owner it is waiting; don't propose it again.`;
+  return `Proposal held for the owner (${c.id}). Nothing in the calendar has changed. The owner sees it under BitBull Bots → Mail and approves or declines it${c.attendees.length ? (a.calendar !== "graph" ? "; the guests will be recorded on the event but not emailed" : "; approving will make Microsoft email the guests") : ""}. Tell the owner it is waiting; don't propose it again.`;
 }
 
 const gTime = (isoUtc: string, allDay: boolean) => ({ dateTime: allDay ? `${isoUtc.slice(0, 10)}T00:00:00` : isoUtc.slice(0, 19), timeZone: "UTC" });
@@ -447,6 +475,11 @@ export async function decideChange(id: string, action: "approve" | "decline"): P
       if (c.action === "delete") await davDelete(t, c.eventId ?? "", ownerTz());
       else if (c.action === "create") await davCreate(t, f);
       else await davUpdate(t, c.eventId ?? "", f, ownerTz());
+    } else if (a.calendar === "google") {
+      const f = { subject: c.subject, start: c.start, end: c.end, allDay: c.allDay, location: c.location, notes: c.notes, attendees: c.attendees };
+      if (c.action === "delete") await gDelete(a, c.eventId ?? "");
+      else if (c.action === "create") await gCreate(a, f);
+      else await gUpdate(a, c.eventId ?? "", f);
     } else if (c.action === "delete") await graph(a, "DELETE", `/me/events/${encodeURIComponent(c.eventId ?? "")}`);
     else {
       const body: G = {
@@ -474,6 +507,8 @@ export async function decideChange(id: string, action: "approve" | "decline"): P
 /** What the page shows beside the mailboxes. */
 export const calendarState = () => ({
   tz: ownerTz(),
+  /** the owner's Google OAuth client: its ID and whether it is ready. Never the secret */
+  google: googleClientState(),
   changes: loadChanges()
     .slice(-60)
     .reverse()

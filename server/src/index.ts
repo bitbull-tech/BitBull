@@ -60,7 +60,7 @@ import { botFor, botModel, castFor, dogsTaken, DOGS, isBot, setBot, unsetBot } f
 import { createImported, EXPORT_PROMPT, parseExport } from "./botImport.js";
 import { ensureChief } from "./botTeam.js";
 import { DiscordError, discordAvailable, discordState, removeDiscord, setDiscordToken, setWatched } from "./discord.js";
-import { calendarState, connectCaldavCalendar, connectMicrosoftCalendar, davHostOpen, decideChange as decideCalendarChange, disconnectCalendar, dropCalendarTokens, setOwnerTz } from "./calendar.js";
+import { calendarState, connectCaldavCalendar, connectGoogleCalendar, connectMicrosoftCalendar, finishGoogleCalendar, setGoogleClient, davHostOpen, decideChange as decideCalendarChange, disconnectCalendar, dropCalendarTokens, setOwnerTz } from "./calendar.js";
 import { addAccount, decideDraft, getAccount as getMailAccount, MailError, mailHostOpen, mailState, dropMailTokens, microsoftSignIn, removeAccount, startMicrosoft, testAccount } from "./mail.js";
 import { benchState, startBench } from "./houndBench.js";
 import { disconnect as saygmDisconnect, finishConnect as saygmFinish, SAYGM_CALLBACK, saygmConnectState, startConnect as saygmConnect } from "./saygmConnect.js";
@@ -910,12 +910,34 @@ app.post("/api/calendar/:id/connect", async (c) => {
   try {
     // a Microsoft calendar starts a sign-in; a Krystal (CalDAV) one connects there and then with the mailbox's password
     const a = getMailAccount(c.req.param("id"));
+    // a Gmail one sends the owner to Google and back (gcal.ts)
+    if (a && a.provider === "gmail") {
+      const body = z.object({ origin: z.string().max(300) }).parse(await c.req.json().catch(() => ({})));
+      return c.json({ google: connectGoogleCalendar(a.id, body.origin) }, 201);
+    }
     if (a && a.provider !== "microsoft") {
       const body = z.object({ server: z.string().max(253).optional() }).parse(await c.req.json().catch(() => ({})));
       const r = await connectCaldavCalendar(a.id, body.server);
       return c.json({ connected: r.calendar, state: mailAndCalendar() }, 201);
     }
     return c.json({ signIn: await connectMicrosoftCalendar(c.req.param("id")) }, 201);
+  } catch (e) {
+    return mailFail(c, e);
+  }
+});
+app.post("/api/calendar/google/client", async (c) => {
+  const body = z.object({ clientId: z.string().max(200), clientSecret: z.string().max(200) }).parse(await c.req.json());
+  try {
+    setGoogleClient(body.clientId, body.clientSecret);
+    return c.json(mailAndCalendar());
+  } catch (e) {
+    return mailFail(c, e);
+  }
+});
+app.post("/api/calendar/google/finish", async (c) => {
+  const body = z.object({ state: z.string().max(200), code: z.string().max(2000) }).parse(await c.req.json());
+  try {
+    return c.json({ connected: await finishGoogleCalendar(body.state, body.code), state: mailAndCalendar() });
   } catch (e) {
     return mailFail(c, e);
   }

@@ -121,9 +121,9 @@ export interface MailState {
   microsoftClientId?: string
   /** BitBull has its own application ID with Microsoft: no ID to supply, just sign in */
   microsoftBuiltIn?: boolean
-  accounts: { id: string; label: string; address: string; provider: string; host: string; hasPassword: boolean; lastOkAt?: number; lastError?: string; bots: string[]; calendar?: 'graph' | 'caldav' }[]
+  accounts: { id: string; label: string; address: string; provider: string; host: string; hasPassword: boolean; lastOkAt?: number; lastError?: string; bots: string[]; calendar?: 'graph' | 'caldav' | 'google' }[]
   /** calendars hang off mailboxes (server/src/calendar.ts) */
-  calendar?: { tz: string; changes: CalChange[]; bots: Record<string, string[]> }
+  calendar?: { tz: string; changes: CalChange[]; bots: Record<string, string[]>; /** the owner's Google OAuth client: its ID and whether sign-in is ready. Never the secret */ google?: { clientId: string; ready: boolean } }
   drafts: MailDraft[]
 }
 /** One bot read out of a pasted Grok Bot export (server/src/botImport.ts), before anything is created */
@@ -840,6 +840,10 @@ export const api = {
   // the page says which time zone its computer is in: calendar times are shown and proposed in it
   mail: () => req<MailState>(`/api/mail?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')}`),
   calendarConnect: (id: string) => req<{ signIn: MsSignIn }>(`/api/calendar/${id}/connect`, { method: 'POST' }),
+  /** a Gmail mailbox's calendar: hands back Google's sign-in page, which returns to this address with a code */
+  calendarConnectGoogle: (id: string) => req<{ google: { url: string } }>(`/api/calendar/${id}/connect`, { method: 'POST', body: JSON.stringify({ origin: window.location.origin }) }),
+  calendarGoogleClient: (clientId: string, clientSecret: string) => req<MailState>('/api/calendar/google/client', { method: 'POST', body: JSON.stringify({ clientId, clientSecret }) }),
+  calendarGoogleFinish: (state: string, code: string) => req<{ connected: string; state: MailState }>('/api/calendar/google/finish', { method: 'POST', body: JSON.stringify({ state, code }) }),
   /** a Krystal (cPanel) mailbox's own calendar: no sign-in, it uses the mailbox's password; server = where cPanel says the calendar lives, when it isn't the mail server */
   calendarConnectDav: (id: string, server?: string) => req<{ connected: string; state: MailState }>(`/api/calendar/${id}/connect`, { method: 'POST', body: JSON.stringify(server ? { server } : {}) }),
   calendarDisconnect: (id: string) => req<MailState>(`/api/calendar/${id}`, { method: 'DELETE' }),
