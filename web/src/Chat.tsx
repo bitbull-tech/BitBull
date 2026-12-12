@@ -383,6 +383,18 @@ export function Chat({
       if (!s) return
       createdHere.current = s.id
     }
+    // "/ditto", "/ditto on", "/ditto off": your own switch for whether this conversation may save to Ditto.
+    // It goes to BitBull, not to the model, and the answer is shown here.
+    const ditto = /^\/ditto(?:\s+(on|off|status))?\s*$/i.exec(text)
+    if (ditto && override === undefined) {
+      setInput('')
+      try {
+        setNotice((await api.sessionDitto(s.id, (ditto[1]?.toLowerCase() as 'on' | 'off' | 'status' | undefined) ?? 'status')).text)
+      } catch (e) {
+        setNotice(e instanceof Error ? e.message : String(e))
+      }
+      return
+    }
     setBusy(true)
     let uploaded: Uploaded[] = []
     // a window is being shown: this message carries a picture of it as it is now

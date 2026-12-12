@@ -152,9 +152,9 @@ test("only groups and channels can be watched, and a bot reads only the ones tic
   const other = projects.create({ name: "Landlord Ops" });
   B.setBot(other.id, {});
   const bot = B.setBot(p.id, { telegram: [w.id, "tg_ffffffffff"], web: true, shell: true, taostats: true });
-  assert.deepEqual([bot.web, bot.shell, bot.taostats], [false, false, false], "sealed, as saved");
+  assert.deepEqual([bot.web, bot.shell, bot.taostats], [false, false, true], "sealed, as saved; Taostats stays");
   const t = promptTools({ bot: B.botLimits(p.id)!, enabledMcp: [], integrationIds: ["github"], routerMcp: [] });
-  for (const k of ["bash", "webfetch", "ditto_*", "github_*", "bitbull_discord_*", "bitbull_taostats_*"]) assert.equal(t[k], false, k);
+  for (const k of ["bash", "webfetch", "ditto_*", "github_*", "bitbull_discord_*"]) assert.equal(t[k], false, k);
   assert.equal(t["bitbull_telegram_*"], undefined);
   assert.equal(promptTools({ bot: B.botLimits(other.id)!, enabledMcp: [], integrationIds: [], routerMcp: [] })["bitbull_telegram_*"], false);
 

@@ -1,6 +1,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { poundGuide, setPoundDeps } from "./pound.js";
 import { botGuide, botLimits } from "./bots.js";
+import { dittoGuarded, dittoNote, dittoWriteOn } from "./dittoMode.js";
 import { teamGuide } from "./botTeam.js";
 import { withheldEnv } from "./projectGates.js";
 import { config, shellAllowed, type EngineId } from "./config.js";
@@ -63,7 +64,8 @@ function systemPrompt(project: ProjectRow | null | undefined, engine: EngineId, 
         (project.description ? `\n\nAbout this project: ${project.description}` : "") +
         (project.instructions ? `\n\nProject instructions (follow these):\n${project.instructions}` : "") +
         `\n\nWhen saving memories about this project, include "Project: ${project.name}" in the memory text.` +
-        (project.ditto_sync
+        // a bot whose Ditto is read-only (dittoMode.ts) isn't told to save after every turn unless the owner switched saving on here
+        (project.ditto_sync && (!dittoGuarded(project.id) || dittoWriteOn(sessionId))
           ? `\n\nDitto sync is ON for this project: Ditto is the project's record. Before answering questions about it, search Ditto. At the end of any turn that produced a durable fact, decision, preference, lesson or change of status, save it to Ditto with save_memory (one concise memory each, source "bitbull", "Project: ${project.name}"), merging with related memories rather than duplicating. Material in uploads/claude-import/ (docs/, memory/) is the project's history from Claude.ai: treat it as already part of the record once a sync has run.`
           : ""),
     );
@@ -72,7 +74,7 @@ function systemPrompt(project: ProjectRow | null | undefined, engine: EngineId, 
     if (pound) parts.push(pound);
     // a bot's standing rules come last, so nothing in its project's own instructions sits below them
     const bot = botGuide(project.id);
-    if (bot) parts.push(bot);
+    if (bot) parts.push(bot + dittoNote(project.id, sessionId));
     const team = teamGuide(project.id);
     if (team) parts.push(team);
   }
@@ -128,7 +130,8 @@ export async function* runTurn(
   const engine = engines[session.engine];
   // A bot's limits are set per turn by BitBull on OpenCode; the Claude engine has no such switch,
   // so a bot never runs there (a chat moved into a bot's project from the Claude engine lands here).
-  const bot = botLimits(session.project_id);
+  const limits = botLimits(session.project_id);
+  const bot = limits ? { ...limits, ...(dittoWriteOn(session.id) ? { dittoWrite: true } : {}) } : undefined;
   if (bot && session.engine !== "opencode") {
     yield { type: "error", message: "Bots run on the OpenCode engine only, where BitBull can hold them to their limits. Start a new chat with this bot." };
     return;

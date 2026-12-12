@@ -99,6 +99,7 @@ function BotResources({
   const tgIds = b.telegram ?? []
   const sealed = boxIds.length > 0 || calIds.length > 0 || chanIds.length > 0 || tgIds.length > 0
   const closed = sealed || !!b.chief
+  const hasPrivate = boxIds.length > 0 || calIds.length > 0
   const why = b.chief ? 'the Alpha Dog hands work on and reaches nothing itself' : 'a bot that reads mail, calendars, Discord or Telegram has no way to carry any of it out'
   const account = (id: string) => mail?.accounts.find((a) => a.id === id)
   const modelName = b.model ? (models.find((m) => m.id === b.model)?.name ?? b.model) : null
@@ -279,7 +280,8 @@ function BotResources({
 
       {b.chief ? (
         <Section title="What it can reach">
-          <p className="muted small">Its team, and nothing else. The Alpha Dog hands work on: it has no web, no commands, no memory writes and no integrations of its own, so nothing it is told from a mailbox or a web page can be carried out by it.</p>
+          <p className="muted small">Its team, and nothing else. The Alpha Dog hands work on: it has no web, no commands and no integrations of its own, so nothing it is told from a mailbox or a web page can be carried out by it.</p>
+          <p className="muted small">Ditto memory: it reads and recalls your memories. Saving is off unless you type /ditto on in a chat, which lets that one conversation save; /ditto off stops it.</p>
           <p className="muted small">Never, for any bot: your Chrome and the apps on this PC, wallets, brokers and banks.</p>
         </Section>
       ) : (
@@ -287,14 +289,17 @@ function BotResources({
         <Can on={b.web && !closed} label="Web">
           {b.web && !closed ? 'Reads pages and searches, through the allowed addresses below.' : closed ? `Off: ${why}.` : 'Not ticked for this bot.'}
         </Can>
-        <Can on={!!b.taostats && !closed} label="Taostats">
-          {b.taostats && !closed ? 'Reads Bittensor data. BitBull makes the calls; the bot never sees the key.' : closed ? `Off: ${why}.` : 'Not ticked for this bot.'}
+        <Can on={!!b.taostats && !hasPrivate} label="Taostats">
+          {b.taostats && !hasPrivate ? 'Reads Bittensor data. BitBull makes the calls; the bot never sees the key.' : hasPrivate ? 'Off: mail and calendars are private, so a bot that reads them reaches nothing else.' : 'Not ticked for this bot.'}
         </Can>
         <Can on={b.shell && !closed} label="Commands">
           {b.shell && !closed ? 'Runs commands in the sandbox.' : closed ? `Off: ${why}.` : 'No shell: it reads and writes its own files only.'}
         </Can>
-        <Can on={!closed} label="Memory and integrations">
-          {closed ? `Off: ${why}.` : project.integrations.length ? `Ditto memory, and ${project.integrations.join(', ')}.` : 'Ditto memory. No integrations are switched on for this bot.'}
+        <Can on label="Ditto memory">
+          {closed ? 'Reads and recalls your memories. Saving is off, so nothing a stranger wrote can be planted as a memory. Type /ditto on in a chat to let that one conversation save; /ditto off stops it.' : 'Reads and saves, as in a project.'}
+        </Can>
+        <Can on={!closed && project.integrations.length > 0} label="Integrations">
+          {closed ? `Off: ${why}.` : project.integrations.length ? project.integrations.join(', ') : 'None switched on for this bot.'}
         </Can>
         <p className="muted small">Never, for any bot: your Chrome and the apps on this PC, wallets, brokers and banks.</p>
       </Section>

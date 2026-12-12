@@ -219,7 +219,7 @@ export function TelegramAccountDialog({ state, onState, onClose }: { state: TgAc
                   </div>
                 )}
               </div>
-              <p className="muted small">Next: tick the watched chats for a bot in that bot’s settings. A bot that reads Telegram gets nothing else: no web, no shell, no memory, no connected services.</p>
+              <p className="muted small">Next: tick the watched chats for a bot in that bot’s settings. A bot that reads Telegram gets nothing else: no web, no shell, no connected services, and read-only memory.</p>
             </>
           )}
           {error && <p className="error">{error}</p>}

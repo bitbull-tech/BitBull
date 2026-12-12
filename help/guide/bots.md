@@ -52,6 +52,16 @@ The first two hold whatever a model is told or tricked into trying. The third is
 
   Microsoft only signs people in to a registered application, so this needs an application ID. An install that has one (`MAIL_MICROSOFT_CLIENT_ID` in `.env`, or one built into BitBull) asks for nothing but the address. Without one, the form asks for an ID of your own, and since June 2024 registering one needs a Microsoft directory: an Azure account or the Microsoft 365 Developer Program. The registration itself is not charged for, but the Azure sign-up may ask for a card. If that is more than you want, forward the mailbox to one BitBull already reads.
 
+### Memory for bots that read strangers' words
+
+A bot with a mailbox, a calendar, Discord or Telegram, and the Alpha Dog, can **read** your Ditto memory (search and recall) but not save to it. Saving is held back because these bots read text a stranger wrote, and a planted line saved to Ditto would be trusted by every later chat.
+
+When you want one of them to remember something, type `/ditto on` in that conversation, in BitBull or on Telegram. That conversation can then save and correct memories until you type `/ditto off`; `/ditto` on its own says which it is. It is per conversation: other chats with the same bot are unchanged, and a new chat starts read-only. BitBull reads the command from your own message, never from anything a model wrote or read. Deleting and publishing memories are never switched on. Bots without those sources already read and save, as a project does.
+
+Two more things follow from this. **Sync to Ditto now** on a bot's right-click menu still saves, because you are the one starting it: that one sync conversation is allowed to. And a bot that only watches Discord or Telegram keeps **Taostats** if you tick it, since Taostats only reads and BitBull makes the calls; with mail or a calendar, which are private, Taostats goes too.
+
+Everything about a bot is in one window, **Bot settings**: its job, model, what it may read and use, its connected services and its memory. When a tick is greyed out, the line above it says which source caused that.
+
 ### Calendars: read, and propose changes for your approval
 
 A calendar hangs off a mailbox you have added and is connected separately, in the same window: **Connect calendar** on the mailbox's row. Two kinds work so far:

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, type BotDog, type BotMeta, type DiscordState, type ImportedBot, type TgAccountState, type MailState, type Model, type Project } from './api'
+import { api, type BotDog, type BotMeta, type DiscordState, type ImportedBot, type IntegrationId, type IntegrationInfo, type TgAccountState, type MailState, type Model, type Project } from './api'
 import { ModelSelect } from './Pound'
 import { IconCheck, IconCopy, IconPlus, IconTrash, IconX } from './icons'
 import { PROJECT_COLORS } from './ProjectDialog'
@@ -103,7 +103,6 @@ export function BotDialog({
   onClose,
   onSaved,
   onDeleted,
-  onProjectSettings,
   mail,
   onOpenMail,
   discord,
@@ -123,8 +122,6 @@ export function BotDialog({
   onClose: () => void
   onSaved: (p: Project, isNew: boolean) => void
   onDeleted: (id: string) => void
-  /** integrations, memory and the rest live in the project's own settings */
-  onProjectSettings?: (p: Project) => void
   /** the mailboxes BitBull holds, to tick for this bot */
   mail?: MailState | null
   onOpenMail?: () => void
@@ -148,6 +145,17 @@ export function BotDialog({
   // ...and so does a Discord channel: every line in it is a stranger's
   const [tgs, setTgs] = useState<string[]>(project?.bot?.telegram ?? [])
   const hasMail = boxes.length > 0 || cals.length > 0 || chans.length > 0 || tgs.length > 0
+  // mail and calendars are private as well as written by strangers: with either, Taostats goes too
+  const hasPrivate = boxes.length > 0 || cals.length > 0
+  // what seals it, in words, so a greyed-out tick says why
+  const sealedBy = [boxes.length ? 'mail' : '', cals.length ? 'a calendar' : '', chans.length ? 'Discord' : '', tgs.length ? 'Telegram' : ''].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1')
+  // connected services and memory: one window for everything about a bot
+  const [ints, setInts] = useState<IntegrationId[]>(project?.integrations ?? [])
+  const [dittoSync, setDittoSync] = useState(project?.dittoSync ?? false)
+  const [available, setAvailable] = useState<IntegrationInfo[]>([])
+  useEffect(() => {
+    void api.integrations().then((r) => setAvailable(r.integrations)).catch(() => {})
+  }, [])
   const chief = !!project?.bot?.chief
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -165,13 +173,15 @@ export function BotDialog({
     setError(null)
     try {
       // dog and web left alone on a new bot = BitBull's casting for that name
-      const meta: Partial<BotMeta> = { title: title.trim(), model: botModel, shell: shell && !hasMail, mail: boxes, calendar: cals, discord: chans, telegram: tgs, ...(hasMail ? { taostats: false } : taostats !== null ? { taostats } : {}), ...(dog ? { dog } : {}), ...(hasMail ? { web: false } : web !== null ? { web } : {}) }
+      const meta: Partial<BotMeta> = { title: title.trim(), model: botModel, shell: shell && !hasMail, mail: boxes, calendar: cals, discord: chans, telegram: tgs, ...(hasPrivate ? { taostats: false } : taostats !== null ? { taostats } : {}), ...(dog ? { dog } : {}), ...(hasMail ? { web: false } : web !== null ? { web } : {}) }
       if (project) {
-        await api.updateProject(project.id, { name: name.trim(), description, instructions })
+        await api.updateProject(project.id, { name: name.trim(), description, instructions, ...(chief ? {} : { integrations: hasMail ? [] : ints, dittoSync }) })
         const r = await api.setBot(project.id, meta)
         onSaved(r.project, false)
       } else {
-        const r = await api.createBot({ name: name.trim(), description, instructions, color: PROJECT_COLORS[Math.floor(Math.random() * PROJECT_COLORS.length)], ...meta })
+        let r = await api.createBot({ name: name.trim(), description, instructions, color: PROJECT_COLORS[Math.floor(Math.random() * PROJECT_COLORS.length)], ...meta })
+        // a new bot starts with nothing connected; what was ticked here is added straight after
+        if ((ints.length && !hasMail) || dittoSync) r = await api.updateProject(r.project.id, { integrations: hasMail ? [] : ints, dittoSync })
         onSaved(r.project, true)
       }
     } catch (e) {
@@ -287,7 +297,11 @@ export function BotDialog({
                 {telegram?.chats.length ? 'Manage Telegram chats…' : 'Watch Telegram groups…'}
               </button>
             )}
-            {hasMail && <small className="pound-warn">A bot that reads mail, a calendar, Discord or Telegram gets nothing else: no web, no Taostats, no shell, no memory and no connected services. What it reads is written by strangers (and mail and invitations are private), so it is given no way to carry any of it out.</small>}
+            {hasMail && (
+              <small className="pound-warn">
+                Because this bot reads {sealedBy} (ticked above), the web, a shell and connected services are switched off for it below. What it reads is written by strangers, so it is given no way to carry any of it out. {hasPrivate ? 'Taostats is off too, because mail and calendars are private.' : 'Taostats stays available: it only reads, and BitBull makes the calls.'} Untick {sealedBy} to get the rest back.
+              </small>
+            )}
             <label className={`int-row ${hasMail ? 'off' : ''}`}>
               <input type="checkbox" disabled={hasMail} checked={!hasMail && (web ?? false)} onChange={(e) => setWeb(e.target.checked)} />
               <div>
@@ -295,8 +309,8 @@ export function BotDialog({
                 <small>Read pages and search, through BitBull’s allowlist. A site that isn’t on it still needs your approval; wallets, brokers and banks never get it.{web === null ? ' Left alone, BitBull decides from the bot’s name: on for research jobs, off for the rest.' : ''}</small>
               </div>
             </label>
-            <label className={`int-row ${hasMail ? 'off' : ''}`}>
-              <input type="checkbox" disabled={hasMail} checked={!hasMail && (taostats ?? false)} onChange={(e) => setTaostats(e.target.checked)} />
+            <label className={`int-row ${hasPrivate ? 'off' : ''}`}>
+              <input type="checkbox" disabled={hasPrivate} checked={!hasPrivate && (taostats ?? false)} onChange={(e) => setTaostats(e.target.checked)} />
               <div>
                 <b>Taostats</b>
                 <small>Read Bittensor data (prices, subnets, validators, stake, accounts). BitBull makes the calls with the key from Settings → Integrations → Taostats; the bot never sees it and can only read.{taostats === null ? ' Left alone, it is on for Bittensor, Trading and Mining bots.' : ''}</small>
@@ -310,15 +324,41 @@ export function BotDialog({
               </div>
             </label>
           </div>
+          <div className="field" hidden={chief}>
+            <span>Connected services</span>
+            <small className="muted">{hasMail ? `Off while this bot reads ${sealedBy}.` : 'All off until you tick them for this bot.'}</small>
+            <div className="int-list">
+              {available.map((i) => (
+                <label key={i.id} className={`int-row ${i.configured && !hasMail ? '' : 'off'}`}>
+                  <input type="checkbox" disabled={hasMail} checked={!hasMail && ints.includes(i.id)} onChange={() => setInts((cur) => (cur.includes(i.id) ? cur.filter((x) => x !== i.id) : [...cur, i.id]))} />
+                  <div>
+                    <b>{i.name}</b>
+                    <small>{i.configured ? (i.hasMcp ? 'Set up · its tools are available when ticked' : 'Set up · off for this bot until ticked') : 'Not set up yet: see Settings → Integrations'}</small>
+                  </div>
+                </label>
+              ))}
+            </div>
+          </div>
+          <div className="field">
+            <span>Memory (Ditto)</span>
+            {hasMail || chief ? (
+              <small className="muted">
+                This bot can search and recall your Ditto memories. It can’t save to them, so nothing a stranger wrote can be planted as a memory. To let it save in one conversation, type <b>/ditto on</b> there (<b>/ditto off</b> stops it). “Sync to Ditto now” on the bot’s right-click menu still works, because you are the one starting it.
+              </small>
+            ) : (
+              <label className="int-row">
+                <input type="checkbox" checked={dittoSync} onChange={(e) => setDittoSync(e.target.checked)} />
+                <div>
+                  <b>Keep Ditto up to date</b>
+                  <small>This bot reads and saves to Ditto like any chat. Ticked, it also treats Ditto as its record: it searches Ditto before answering and saves durable facts and decisions after every turn.</small>
+                </div>
+              </label>
+            )}
+          </div>
           <div className="field">
             <span>Always, for every bot</span>
             <BotGuardrails />
           </div>
-          {project && onProjectSettings && !chief && (
-            <button type="button" className="link small bot-more" onClick={() => onProjectSettings(project)}>
-              Integrations, memory and colour for this bot…
-            </button>
-          )}
           {error && <p className="error">{error}</p>}
           <div className="form-actions">
             {project && !chief && (

@@ -111,11 +111,12 @@ test("a bot ticked for a channel is sealed, reads it, and sees each new message 
   const other = P.projects.create({ name: "Landlord Ops", integrations: [] });
   B.setBot(other.id, {});
   const bot = B.setBot(p.id, { discord: [w.id, "dc_ffffffffff", "nonsense"], shell: true, web: true, taostats: true });
-  assert.deepEqual([bot.shell, bot.web, bot.taostats], [false, false, false], "ticking a channel takes the web and shell away, as saved");
+  assert.deepEqual([bot.shell, bot.web, bot.taostats], [false, false, true], "ticking a channel takes the web and shell away, as saved; Taostats, which only reads and is called by BitBull, stays");
   const lim = B.botLimits(p.id)!;
   assert.equal(lim.discord, true);
   const t = O.promptTools({ bot: lim, enabledMcp: [], integrationIds: ["github"], routerMcp: [] });
-  for (const k of ["bash", "webfetch", "websearch", "ditto_*", "github_*", "bitbull_request_network_access", "bitbull_taostats_*"]) assert.equal(t[k], false, k);
+  for (const k of ["bash", "webfetch", "websearch", "ditto_*", "github_*", "bitbull_request_network_access"]) assert.equal(t[k], false, k);
+  assert.equal(t["bitbull_taostats_*"], undefined, "Taostats stays on for a bot that only watches Discord");
   assert.equal(t["bitbull_discord_*"], undefined, "its own Discord tools stay on");
   assert.equal(O.promptTools({ bot: B.botLimits(other.id)!, enabledMcp: [], integrationIds: [], routerMcp: [] })["bitbull_discord_*"], false, "and are off for every other bot");
 

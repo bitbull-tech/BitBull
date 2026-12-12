@@ -371,7 +371,7 @@ export function DiscordDialog({ state, onState, onClose }: { state: DiscordState
                 )}
               </div>
               <p className="muted small">
-                Next: tick the watched channels for a bot (Discord Ops, say) in that bot’s settings. Ask it what happened, or give it a schedule for a digest or a regular check. A bot that reads Discord gets nothing else: no web, no shell, no memory, no connected services.
+                Next: tick the watched channels for a bot (Discord Ops, say) in that bot’s settings. Ask it what happened, or give it a schedule for a digest or a regular check. A bot that reads Discord gets nothing else: no web, no shell, no connected services, and read-only memory.
               </p>
             </>
           )}

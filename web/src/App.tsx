@@ -1418,7 +1418,6 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
         <BotDialog
           project={botDialog === 'new' ? null : botDialog}
           onClose={() => setBotDialog(null)}
-          onProjectSettings={(p) => (setBotDialog(null), setProjectDialog(p))}
           mail={mail}
           onOpenMail={() => setMailOpen(true)}
           discord={discord}

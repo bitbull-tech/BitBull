@@ -1,5 +1,6 @@
 import { pathToFileURL } from "node:url";
 import { checkSubagentModels, listSubagents, opencodeAgentAccess, subagentsSignature } from "../subagents.js";
+import { DITTO_READ_TOOLS, DITTO_WRITE_TOOLS } from "../dittoMode.js";
 import { createServer } from "node:net";
 import path from "node:path";
 import { createOpencode, type OpencodeClient } from "@opencode-ai/sdk";
@@ -441,7 +442,7 @@ function channel<T>() {
  * The per-prompt tools map. question needs an interactive answer this UI can't give yet;
  * integrations are off unless the project enables them.
  */
-export function promptTools(o: { plan?: boolean; reviewSandbox?: boolean; noDelegate?: boolean; bot?: { shell: boolean; web: boolean; mail?: boolean; calendar?: boolean; discord?: boolean; telegram?: boolean; chief?: boolean; taostats?: boolean }; enabledMcp: string[]; integrationIds: string[]; routerMcp: string[] }): Record<string, boolean> {
+export function promptTools(o: { plan?: boolean; reviewSandbox?: boolean; noDelegate?: boolean; bot?: { shell: boolean; web: boolean; mail?: boolean; calendar?: boolean; discord?: boolean; telegram?: boolean; chief?: boolean; taostats?: boolean; dittoWrite?: boolean }; enabledMcp: string[]; integrationIds: string[]; routerMcp: string[] }): Record<string, boolean> {
   const enabled = new Set(o.enabledMcp);
   return {
     question: false,
@@ -488,6 +489,10 @@ export function promptTools(o: { plan?: boolean; reviewSandbox?: boolean; noDele
                 websearch: false,
                 codesearch: false,
                 "ditto_*": false,
+                // ...except looking things up: it can recall, it can't write. Saving comes back only in a
+                // conversation where the owner typed /ditto on (dittoMode.ts); the longer key beats the wildcard.
+                ...Object.fromEntries(DITTO_READ_TOOLS.map((t) => [`ditto_${t}`, true])),
+                ...(o.bot.dittoWrite ? Object.fromEntries(DITTO_WRITE_TOOLS.map((t) => [`ditto_${t}`, true])) : {}),
                 bitbull_request_network_access: false,
                 bitbull_propose_folder_changes: false,
                 bitbull_ditto_review: false,
@@ -505,7 +510,8 @@ export function promptTools(o: { plan?: boolean; reviewSandbox?: boolean; noDele
     // ...and the Telegram tools only for a bot ticked for a chat (tgwatch.ts checks again, per call).
     ...(o.bot?.telegram ? {} : { "bitbull_telegram_*": false }),
     // Taostats through BitBull is for a bot ticked for it; the coder side uses its shell and the skill.
-    ...(o.bot?.taostats && !o.bot.mail && !o.bot.chief ? {} : { "bitbull_taostats_*": false }),
+    // (bots.ts decides: never with mail or a calendar, never the Alpha Dog; a bot that only watches Discord or Telegram keeps it)
+    ...(o.bot?.taostats && !o.bot.chief ? {} : { "bitbull_taostats_*": false }),
     // Listing, making and briefing bots is the Alpha Dog's alone (botTeam.ts), and not while it is itself a bot at work.
     ...(o.bot?.chief && !o.noDelegate ? {} : { "bitbull_bots_*": false }),
   };

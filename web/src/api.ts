@@ -875,6 +875,8 @@ export const api = {
   discordRemove: () => req<DiscordState>('/api/discord/token', { method: 'DELETE' }),
   discordAvailable: () => req<{ guilds: DiscordGuild[] }>('/api/discord/available'),
   discordChannels: (channels: string[]) => req<DiscordState>('/api/discord/channels', { method: 'PUT', body: JSON.stringify({ channels }) }),
+  /** /ditto in a conversation: whether a guarded bot's chat may save to Ditto (server/src/dittoMode.ts) */
+  sessionDitto: (id: string, cmd: 'on' | 'off' | 'status') => req<{ on: boolean; guarded: boolean; text: string }>(`/api/sessions/${id}/ditto`, { method: 'POST', body: JSON.stringify({ cmd }) }),
   discordMeStart: () => req<{ ok: boolean }>('/api/discord/me/start', { method: 'POST' }),
   discordMeView: () => req<DiscordView>('/api/discord/me/view'),
   discordMeInput: (v: { click?: { x: number; y: number }; text?: string; key?: string }) => req<{ ok: boolean }>('/api/discord/me/input', { method: 'POST', body: JSON.stringify(v) }),

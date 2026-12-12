@@ -107,7 +107,9 @@ export function cleanBot(raw: unknown, name = ""): BotMeta {
     discord,
     telegram,
     // on from the start for the bots whose job is Bittensor (and so for ones made before this existed)
-    taostats: !chief && !sealed && (typeof j.taostats === "boolean" ? j.taostats : !!cast.taostats),
+    // Taostats stays for a bot sealed only by Discord or Telegram: it is one read-only service that BitBull calls
+    // itself, and what such a bot has read is public chatter. Not with mail or a calendar, which are private.
+    taostats: !chief && mail.length === 0 && calendar.length === 0 && (typeof j.taostats === "boolean" ? j.taostats : !!cast.taostats),
     model: typeof j.model === "string" && /^[\w.:/@+-]{1,160}$/.test(j.model) ? j.model : "",
     ...(chief ? { chief: true as const } : {}),
     ...(j.source === "grok" ? { source: "grok" as const } : {}),
@@ -159,7 +161,7 @@ export const botLimits = (projectId?: string | null): { shell: boolean; web: boo
   if (!b) return undefined;
   // sealed: a bot with a mailbox or a calendar has nothing to reach out with (reported as `mail`, which is what seals a turn's tools)
   const sealed = b.mail.length > 0 || b.calendar.length > 0 || b.discord.length > 0 || b.telegram.length > 0;
-  return { shell: b.shell && !sealed, web: b.web && !sealed, mail: sealed, ...(b.calendar.length ? { calendar: true } : {}), ...(b.discord.length ? { discord: true } : {}), ...(b.telegram.length ? { telegram: true } : {}), ...(b.chief ? { chief: true } : {}), ...(b.taostats && !sealed ? { taostats: true } : {}) };
+  return { shell: b.shell && !sealed, web: b.web && !sealed, mail: sealed, ...(b.calendar.length ? { calendar: true } : {}), ...(b.discord.length ? { discord: true } : {}), ...(b.telegram.length ? { telegram: true } : {}), ...(b.chief ? { chief: true } : {}), ...(b.taostats && b.mail.length === 0 && b.calendar.length === 0 ? { taostats: true } : {}) };
 };
 
 /** The model a bot's work starts on, when one was chosen for it. */

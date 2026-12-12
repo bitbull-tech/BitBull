@@ -59,6 +59,7 @@ import { alphaModel, jobsFor, poundFor, ROLE_INFO, ROLES, setPound } from "./pou
 import { botFor, botModel, castFor, dogsTaken, DOGS, isBot, setBot, unsetBot } from "./bots.js";
 import { createImported, EXPORT_PROMPT, parseExport } from "./botImport.js";
 import { ensureChief } from "./botTeam.js";
+import { dittoCommand, dittoGuarded, setDittoWrite } from "./dittoMode.js";
 import { DiscordError, addOwnerChannel, addOwnerServer, discordAvailable, discordState, dropOwnerChannels, removeDiscord, removeOwnerChannel, setDiscordToken, setWatched } from "./discord.js";
 import { DiscordMeError, cancelDiscordSignIn, discordSignInInput, discordSignInView, removeDiscordMe, startDiscordSignIn } from "./discordme.js";
 import { TgError, cancelTelegramSignIn, removeTelegramAccount, setWatchedChats, startTelegramSignIn, telegramPassword, tgAvailable, tgHostOpen, tgState } from "./tgwatch.js";
@@ -819,7 +820,11 @@ app.post("/api/projects/:id/ditto-sync", async (c) => {
   const p = projects.get(c.req.param("id"));
   if (!p) return c.json({ error: "not found" }, 404);
   if (!dittoEnabled()) return c.json({ error: "Ditto is not configured (DITTO_API_KEY)" }, 400);
-  const s = sessions.create({ title: `Ditto sync · ${p.name}`, engine: config.agent.defaultEngine as EngineId, model: config.agent.defaultModel, projectId: p.id });
+  // a bot runs on OpenCode, on its own model
+  const asBot = !!botFor(p.id);
+  const s = sessions.create({ title: `Ditto sync · ${p.name}`, engine: asBot ? "opencode" : (config.agent.defaultEngine as EngineId), model: (asBot && botModel(p.id)) || config.agent.defaultModel, projectId: p.id });
+  // "Sync to Ditto now" is the owner asking for a save, so this one conversation may save even for a bot whose Ditto is otherwise read-only (dittoMode.ts)
+  if (dittoGuarded(p.id)) setDittoWrite(s.id, true);
   const { turnId } = startTurn(s, { prompt: dittoSyncPrompt(p.name), model: s.model });
   projects.update(p.id, { dittoSyncedAt: Date.now() });
   record({ level: "info", source: "ditto", sessionId: s.id, sessionTitle: s.title, message: `Ditto sync started for project "${p.name}"` });
@@ -1893,6 +1898,19 @@ function streamTurn(c: Parameters<typeof streamSSE>[0], turnId: string, from: nu
  * Start a turn. Streams it by default (what the web UI does); `?stream=0` returns
  * `{turnId}` straight away for clients that attach with GET /stream instead.
  */
+// Ditto for a bot that reads strangers' words is read-only; the owner's /ditto on lets one conversation save (dittoMode.ts)
+app.get("/api/sessions/:id/ditto", (c) => {
+  const s = sessions.get(c.req.param("id"));
+  if (!s) return c.json({ error: "not found" }, 404);
+  return c.json(dittoCommand(s.id, "status"));
+});
+app.post("/api/sessions/:id/ditto", async (c) => {
+  const s = sessions.get(c.req.param("id"));
+  if (!s) return c.json({ error: "not found" }, 404);
+  const body = z.object({ cmd: z.enum(["on", "off", "status"]) }).parse(await c.req.json());
+  return c.json(dittoCommand(s.id, body.cmd));
+});
+
 app.post("/api/sessions/:id/messages", async (c) => {
   const s = sessions.get(c.req.param("id"));
   if (!s) return c.json({ error: "not found" }, 404);

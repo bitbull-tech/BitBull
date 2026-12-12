@@ -30,6 +30,7 @@ import { db, sessions } from "./db.js";
 import { chatModels, type ModelInfo } from "./models.js";
 import { botModel } from "./bots.js";
 import { ensureChief, isChief } from "./botTeam.js";
+import { dittoCommand, parseDittoCommand } from "./dittoMode.js";
 import { abortTurn, activeTurnId, collectTurn, startTurn } from "./turns.js";
 import { vaultExists, vaultUnlocked } from "./vault.js";
 
@@ -282,6 +283,7 @@ const HELP = [
   "/stop  stop what it is doing",
   "/model  which model this chat uses; /model <name> changes it",
   "/models <word>  list models matching a word",
+  "/ditto  can this chat save to Ditto memory? /ditto on lets it, for this chat only; /ditto off stops it",
   "/help  this message",
   "",
   "Text only for now. Anything that publishes, sends, deletes or spends waits for your approval in BitBull.",
@@ -385,6 +387,12 @@ async function ownerMessage(tok: string, m: TgMessage) {
     if (cur && activeTurnId(cur)) return send(tok, chatId, "It's still working on your last message. Send /stop first, then /new.");
     chatSession(true);
     return send(tok, chatId, "Fresh chat started. What do you need?");
+  }
+  if (cmd === "ditto") {
+    // the owner's own words, read here by BitBull: this is the only way a conversation gets to save to Ditto
+    const d = parseDittoCommand(text);
+    if (!d) return send(tok, chatId, "Send /ditto to see whether this conversation can save to Ditto, /ditto on to let it, /ditto off to stop it.");
+    return send(tok, chatId, dittoCommand(chatSession().id, d).text);
   }
   if (cmd === "stop") {
     const cur = meta.get(SESSION_KEY);
