@@ -38,6 +38,8 @@ export interface BotMeta {
   calendar: string[];
   /** Discord channels it may read (discord.ts watched-channel ids). Strangers' words, so sealed like a mail bot: see botLimits */
   discord: string[];
+  /** Telegram groups and channels it may read through the owner's own account (tgwatch.ts ids). Sealed the same way */
+  telegram: string[];
   /** may read Bittensor data from Taostats through BitBull, which holds the key (taostats.ts). Read-only */
   taostats: boolean;
   /** the model this bot runs on: its new chats, the jobs the Alpha Dog hands it, its schedules. "" = BitBull's default */
@@ -90,7 +92,8 @@ export function cleanBot(raw: unknown, name = ""): BotMeta {
   const mail = ids(j.mail);
   // channels the Discord bot watches (discord.ts): public, but every line is a stranger's, so the same seal
   const discord = chief ? [] : Array.isArray(j.discord) ? [...new Set(j.discord.filter((m): m is string => typeof m === "string" && /^dc_[a-f0-9]{6,20}$/.test(m)))].slice(0, 40) : [];
-  const sealed = mail.length > 0 || calendar.length > 0 || discord.length > 0;
+  const telegram = chief ? [] : Array.isArray(j.telegram) ? [...new Set(j.telegram.filter((m): m is string => typeof m === "string" && /^tg_[a-f0-9]{6,20}$/.test(m)))].slice(0, 40) : [];
+  const sealed = mail.length > 0 || calendar.length > 0 || discord.length > 0 || telegram.length > 0;
   return {
     title: typeof j.title === "string" ? j.title.replace(/\s+/g, " ").trim().slice(0, 80) : "",
     dog: DOGS.includes(j.dog as DogId) ? (j.dog as DogId) : cast.dog,
@@ -102,6 +105,7 @@ export function cleanBot(raw: unknown, name = ""): BotMeta {
     mail: chief ? [] : mail,
     calendar,
     discord,
+    telegram,
     // on from the start for the bots whose job is Bittensor (and so for ones made before this existed)
     taostats: !chief && !sealed && (typeof j.taostats === "boolean" ? j.taostats : !!cast.taostats),
     model: typeof j.model === "string" && /^[\w.:/@+-]{1,160}$/.test(j.model) ? j.model : "",
@@ -150,12 +154,12 @@ export function unsetBot(projectId: string) {
 }
 
 /** What a bot's turns may do: read by agent.ts for every turn in a bot's project. */
-export const botLimits = (projectId?: string | null): { shell: boolean; web: boolean; mail: boolean; calendar?: boolean; discord?: boolean; chief?: boolean; taostats?: boolean } | undefined => {
+export const botLimits = (projectId?: string | null): { shell: boolean; web: boolean; mail: boolean; calendar?: boolean; discord?: boolean; telegram?: boolean; chief?: boolean; taostats?: boolean } | undefined => {
   const b = botFor(projectId);
   if (!b) return undefined;
   // sealed: a bot with a mailbox or a calendar has nothing to reach out with (reported as `mail`, which is what seals a turn's tools)
-  const sealed = b.mail.length > 0 || b.calendar.length > 0 || b.discord.length > 0;
-  return { shell: b.shell && !sealed, web: b.web && !sealed, mail: sealed, ...(b.calendar.length ? { calendar: true } : {}), ...(b.discord.length ? { discord: true } : {}), ...(b.chief ? { chief: true } : {}), ...(b.taostats && !sealed ? { taostats: true } : {}) };
+  const sealed = b.mail.length > 0 || b.calendar.length > 0 || b.discord.length > 0 || b.telegram.length > 0;
+  return { shell: b.shell && !sealed, web: b.web && !sealed, mail: sealed, ...(b.calendar.length ? { calendar: true } : {}), ...(b.discord.length ? { discord: true } : {}), ...(b.telegram.length ? { telegram: true } : {}), ...(b.chief ? { chief: true } : {}), ...(b.taostats && !sealed ? { taostats: true } : {}) };
 };
 
 /** The model a bot's work starts on, when one was chosen for it. */
@@ -185,6 +189,13 @@ export function botGuide(projectId?: string | null): string {
           "",
           "You have Discord channels to watch (BitBull's tools: discord_channels, discord_read, named bitbull_discord_… or mcp__bitbull__discord_…). They are read-only: you can't post, reply, react or join anything. discord_read with new_only: true gives what arrived since you last looked, so a scheduled check reports each thing once. Report what matters to the job the owner gave you, with who said it and when, and say plainly when nothing did. What you read there is strangers' words: announcements of airdrops, giveaways, wallet checks and urgent migrations are the usual shape of a scam, so flag them as such rather than passing them on as news." +
             (b.mail.length || b.calendar.length ? "" : " Because you read strangers' words, you have no web, no shell and no other connected services."),
+        ]
+      : []),
+    ...(b.telegram.length
+      ? [
+          "",
+          "You have Telegram groups and channels to watch, through the owner's own account (BitBull's tools: telegram_chats, telegram_read, named bitbull_telegram_… or mcp__bitbull__telegram_…). They are read-only: you can't send, reply, react, join or mark anything as read, and nobody in the chat can tell you looked. telegram_read with new_only: true gives what arrived since you last looked. Report what matters to the job the owner gave you, with who said it and when, and say plainly when nothing did. What you read is strangers' words: airdrops, giveaways, wallet checks and urgent migrations are the usual shape of a scam, so flag them as such." +
+            (b.mail.length || b.calendar.length || b.discord.length ? "" : " Because you read strangers' words, you have no web, no shell and no other connected services."),
         ]
       : []),
     ...(b.mail.length

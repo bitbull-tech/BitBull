@@ -27,7 +27,7 @@ test("there is always one Alpha Dog; it has nothing to reach out with and can't 
   assert.equal(T.ensureChief(), id, "made once");
   const p = projects.get(id)!;
   assert.equal(p.name, "Chief of Staff");
-  assert.deepEqual(B.botFor(id), { title: "Alpha Dog", dog: "hannibal", shell: false, web: false, mail: [], calendar: [], discord: [], taostats: false, model: "", chief: true });
+  assert.deepEqual(B.botFor(id), { title: "Alpha Dog", dog: "hannibal", shell: false, web: false, mail: [], calendar: [], discord: [], telegram: [], taostats: false, model: "", chief: true });
   const tried = B.setBot(id, { ...B.botFor(id), shell: true, web: true, mail: ["mb_0123456789"] });
   assert.deepEqual([tried.shell, tried.web, tried.mail, tried.chief], [false, false, [], true]);
   const base = { enabledMcp: ["github"], integrationIds: ["github"], routerMcp: ["router"] };

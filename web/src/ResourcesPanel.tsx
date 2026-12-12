@@ -13,7 +13,7 @@
  * without a shell, integrations and web addresses when it is sealed) are left out.
  */
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { api, type FileEntry, type DiscordState, type LinkedFolder, type MailState, type Model, type NetworkState, type Project, type RepoInfo } from './api'
+import { api, type FileEntry, type DiscordState, type TgAccountState, type LinkedFolder, type MailState, type Model, type NetworkState, type Project, type RepoInfo } from './api'
 import { dogOf } from './Bots'
 import { IconBranch, IconCheck, IconChevronRight, IconFile, IconFolder, IconLock, IconPlus, IconRefresh, IconX } from './icons'
 import { grantFolder, grantFor, helperStatus, isMac, linkFolderFor, linkProgress, onThisPc, refreshFolder, revokeFolder, type HelperLink } from './linkHelper'
@@ -70,6 +70,8 @@ function BotResources({
   project,
   mail,
   discord,
+  telegram,
+  onOpenTelegram,
   bots,
   models,
   onOpenMail,
@@ -81,6 +83,8 @@ function BotResources({
   mail: MailState | null
   discord: DiscordState | null
   onOpenDiscord: () => void
+  telegram: TgAccountState | null
+  onOpenTelegram: () => void
   bots: Project[]
   models: Model[]
   onOpenMail: () => void
@@ -92,9 +96,10 @@ function BotResources({
   const calIds = b.calendar ?? []
   // a bot with a mailbox or a calendar is sealed, and so is the Alpha Dog: nothing to reach out with
   const chanIds = b.discord ?? []
-  const sealed = boxIds.length > 0 || calIds.length > 0 || chanIds.length > 0
+  const tgIds = b.telegram ?? []
+  const sealed = boxIds.length > 0 || calIds.length > 0 || chanIds.length > 0 || tgIds.length > 0
   const closed = sealed || !!b.chief
-  const why = b.chief ? 'the Alpha Dog hands work on and reaches nothing itself' : 'a bot that reads mail, calendars or Discord has no way to carry any of it out'
+  const why = b.chief ? 'the Alpha Dog hands work on and reaches nothing itself' : 'a bot that reads mail, calendars, Discord or Telegram has no way to carry any of it out'
   const account = (id: string) => mail?.accounts.find((a) => a.id === id)
   const modelName = b.model ? (models.find((m) => m.id === b.model)?.name ?? b.model) : null
   const drafts = (mail?.drafts ?? []).filter((d) => d.status === 'pending' && d.bot === project.name)
@@ -228,7 +233,7 @@ function BotResources({
                       <b>{c ? `#${c.name}` : 'Removed'}</b>
                       {c ? discord?.vault === 'locked' ? <span className="pill warn">vault locked</span> : !discord?.connected ? <span className="pill bad">not connected</span> : c.lastError ? <span className="pill bad">needs attention</span> : <span className="pill ok">watching</span> : <span className="pill bad">gone</span>}
                     </div>
-                    <div className="res-sub">{c ? c.guild : 'This channel is no longer watched.'}</div>
+                    <div className="res-sub">{c ? `${c.guild}${c.via === 'you' ? ' · read as you' : ''}` : 'This channel is no longer watched.'}</div>
                     {c?.lastError && <div className="res-sub error">{c.lastError}</div>}
                   </div>
                 )
@@ -240,6 +245,34 @@ function BotResources({
           )}
           <button className="link small res-add" onClick={onOpenDiscord}>
             Discord watching
+          </button>
+        </Section>
+      )}
+
+      {(tgIds.length > 0 || (telegram?.chats.length ?? 0) > 0) && !b.chief && (
+        <Section title="Telegram" count={tgIds.length} action={edit}>
+          {tgIds.length ? (
+            <>
+              {tgIds.map((id) => {
+                const c = telegram?.chats.find((x) => x.id === id)
+                return (
+                  <div className="res-item" key={id}>
+                    <div className="res-line">
+                      <b>{c ? c.title : 'Removed'}</b>
+                      {c ? telegram?.vault === 'locked' ? <span className="pill warn">vault locked</span> : !telegram?.connected ? <span className="pill bad">not signed in</span> : c.lastError ? <span className="pill bad">needs attention</span> : <span className="pill ok">watching</span> : <span className="pill bad">gone</span>}
+                    </div>
+                    <div className="res-sub">{c ? (c.kind === 'channel' ? 'Channel' : 'Group') : 'This chat is no longer watched.'}</div>
+                    {c?.lastError && <div className="res-sub error">{c.lastError}</div>}
+                  </div>
+                )
+              })}
+              <p className="muted small">Reads only, through your account. It can't send, join or mark anything as read.</p>
+            </>
+          ) : (
+            <p className="muted small">None. Tick the Telegram chats this bot may read in its settings.</p>
+          )}
+          <button className="link small res-add" onClick={onOpenTelegram}>
+            Telegram watching
           </button>
         </Section>
       )}
@@ -282,6 +315,8 @@ export function ResourcesPanel({
   mail = null,
   discord = null,
   onOpenDiscord,
+  telegram = null,
+  onOpenTelegram,
   bots = [],
   models = [],
   onOpenMail,
@@ -292,6 +327,8 @@ export function ResourcesPanel({
   mail?: MailState | null
   discord?: DiscordState | null
   onOpenDiscord?: () => void
+  telegram?: TgAccountState | null
+  onOpenTelegram?: () => void
   /** every bot, for the Alpha Dog's team */
   bots?: Project[]
   models?: Model[]
@@ -310,7 +347,7 @@ export function ResourcesPanel({
   const scope = project?.id ?? null
   const bot = project?.bot ?? null
   // what a bot's turns are held to (bots.ts botLimits): sealed with a mailbox or calendar, and the Alpha Dog reaches nothing
-  const botClosed = !!bot && ((bot.mail?.length ?? 0) > 0 || (bot.calendar?.length ?? 0) > 0 || (bot.discord?.length ?? 0) > 0 || !!bot.chief)
+  const botClosed = !!bot && ((bot.mail?.length ?? 0) > 0 || (bot.calendar?.length ?? 0) > 0 || (bot.discord?.length ?? 0) > 0 || (bot.telegram?.length ?? 0) > 0 || !!bot.chief)
   const botShell = !!bot && bot.shell && !botClosed
   const botWeb = !!bot && bot.web && !botClosed
   const here = bot ? 'this bot' : project ? `this project` : 'the general workspace'
@@ -406,7 +443,7 @@ export function ResourcesPanel({
         </button>
       </div>
 
-      {bot && project && <BotResources project={project} mail={mail} discord={discord} onOpenDiscord={onOpenDiscord ?? (() => {})} bots={bots} models={models} onOpenMail={onOpenMail ?? (() => {})} onOpenBot={onOpenBot ?? (() => {})} onOpenChat={onOpenChat ?? (() => {})} />}
+      {bot && project && <BotResources project={project} mail={mail} discord={discord} onOpenDiscord={onOpenDiscord ?? (() => {})} telegram={telegram} onOpenTelegram={onOpenTelegram ?? (() => {})} bots={bots} models={models} onOpenMail={onOpenMail ?? (() => {})} onOpenBot={onOpenBot ?? (() => {})} onOpenChat={onOpenChat ?? (() => {})} />}
 
       <Section title="Linked folders" count={mine.length}>
         {links === null ? (
@@ -514,7 +551,7 @@ export function ResourcesPanel({
             ) : (
               <p className="muted small">{onThisPc() ? 'The link helper on this PC is not answering, so folders can\'t be linked or changed right now. Open the BitBull app or run start.ps1.' : 'Open BitBull on the computer it runs on to link a folder.'}</p>
             )}
-            {botClosed && mine.length > 0 && <p className="muted small">Read-only for this bot: {bot?.chief ? 'the Alpha Dog changes nothing itself' : 'a bot with mail, calendars or Discord can\'t change a folder'}.</p>}
+            {botClosed && mine.length > 0 && <p className="muted small">Read-only for this bot: {bot?.chief ? 'the Alpha Dog changes nothing itself' : 'a bot with mail, calendars, Discord or Telegram can\'t change a folder'}.</p>}
             {oldHelper && mine.length > 0 && <p className="small error">The link helper running on this PC is older than this BitBull, so changes can't be allowed yet. Press Start in the launcher (or run start.ps1) to replace it.</p>}
             {busy && <p className="small fm-busy">{busy}</p>}
             {note && <p className={`small ${note.ok ? 'muted' : 'error'}`}>{note.text}</p>}

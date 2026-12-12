@@ -34,6 +34,10 @@ export const VAULT_KEYS = new Set([
   "TELEGRAM_BOT_TOKEN",
   // the owner's own Discord bot, for watching channels (discord.ts): read-only, and never a personal account's token
   "DISCORD_BOT_TOKEN",
+  // Discord signed in as the owner, in BitBull's own browser (discordme.ts): the session, never on disk in the clear
+  "DISCORD_SESSION",
+  // Telegram signed in as the owner (tgwatch.ts): the app hash and the session
+  "TELEGRAM_ACCOUNT",
   // mailbox passwords for bots, as one JSON map (mail.ts): the vault is the only place they are kept
   "MAIL_PASSWORDS",
   "LEADPOET_OAUTH",

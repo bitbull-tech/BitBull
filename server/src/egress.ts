@@ -202,9 +202,10 @@ export function isApproved(host: string) {
  * agent's shell, so while it is open the agent can reach that host too (docs/THREAT-MODEL.md).
  */
 export function builtIn(host: string) {
-  return builtIns().some((b) => b.host === host);
+  return builtIns().some((b) => b.host === host || (b.suffix === true && host.endsWith(`.${b.host}`)));
 }
-type BuiltIn = { host: string; why: string };
+/** suffix: the host and everything under it (a web app that spreads itself over many names) */
+type BuiltIn = { host: string; why: string; suffix?: boolean };
 const builtInSources: Array<() => BuiltIn[]> = [
   () => (config.integrations.telegram.botToken ? [{ host: safeHost(config.integrations.telegram.apiUrl), why: "Telegram bot" }] : []),
 ];

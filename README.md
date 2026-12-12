@@ -728,7 +728,24 @@ A bot can watch Discord channels and tell you what matters: on demand, as a sche
 - **Each thing once.** A bot can ask for what arrived since it last looked, so a check every hour reports a message one time.
 - **Alerts without noise.** Give the bot a schedule with "send the result to Telegram" ticked, and tell it to speak up only when something matters. When nothing does it answers `NOTHING TO REPORT`, and that reply stays in the chat instead of going to your phone. This works for any schedule, not only Discord ones.
 
-Not built yet: watching Telegram groups; a browser of the bot's own for approved sign-ins.
+**Signed in as you (at your own risk).** For what a Discord bot can't be added to, such as ordinary chat in a server you don't run, the same window has a second route: **Sign in as me**. BitBull opens Discord's own web page in a headless browser of its own inside the sandbox (never your Chrome) and shows it to you; you scan Discord's QR code with your phone, or click and type into the picture. You then paste the links of the channels to watch (right-click a channel → Copy Link).
+
+- **Discord's terms don't allow automating a personal account, and Discord bans accounts for it.** Reading through the real web page is the least conspicuous way to do it, not a safe one. BitBull says so where you switch it on.
+- **A dog never drives the browser.** The one thing a dog can cause is: open a listed channel's address, copy out the messages showing, close the page. There is no tool that clicks, types or posts. Clicking and typing exist only for you, only on the sign-in page.
+- **The session is in the vault.** It is loaded into a private window in memory; no browser profile is written to disk. The browser opens to read and closes again, so the account isn't shown online all day.
+- **It reads what the page shows:** the most recent screenful of a channel. A dog on a schedule should check often enough not to miss any. If Discord changes its page, a dog reports the page's text as it is and says it couldn't pick the messages apart.
+
+### Telegram: watch chosen groups and channels, as you
+
+Telegram allows what Discord doesn't: any app may sign in as you through Telegram's own API. Set it up under **Settings → Integrations → Telegram watching**. This is separate from the BitBull bot you chat with on Telegram.
+
+- **Signing in.** You create an app identity of your own at my.telegram.org (free: an api_id and api_hash), BitBull shows a QR code, and you scan it in the Telegram app under Settings → Devices → Link Desktop Device. If you have two-step verification you type that password into BitBull's window; it is used once and not kept. BitBull then appears in your device list, where you can end it at any time.
+- **What it can see, and what it does.** The sign-in can read every chat on the account. BitBull asks Telegram for three things only: the list of your groups and channels (for you to choose from), and the messages of a chat on your watch list. One-to-one chats are never offered. Nothing is sent, joined, left, deleted or marked as read, and there is no code that could.
+- **Which dog sees what.** None, until you put a chat on the watch list and tick it in a dog's settings. A dog that reads Telegram is sealed like a mail dog.
+- **The session and the api_hash are in the vault**, and nothing about the account is written to disk outside it.
+- **Network.** Telegram's protocol isn't web traffic, so BitBull's proxy opens a tunnel to Telegram's own server addresses, on one port, only while an account is signed in.
+
+Not built yet: a general browser of the bot's own for other approved sign-ins.
 
 ## Network access
 

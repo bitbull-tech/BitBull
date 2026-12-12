@@ -59,7 +59,9 @@ import { alphaModel, jobsFor, poundFor, ROLE_INFO, ROLES, setPound } from "./pou
 import { botFor, botModel, castFor, dogsTaken, DOGS, isBot, setBot, unsetBot } from "./bots.js";
 import { createImported, EXPORT_PROMPT, parseExport } from "./botImport.js";
 import { ensureChief } from "./botTeam.js";
-import { DiscordError, discordAvailable, discordState, removeDiscord, setDiscordToken, setWatched } from "./discord.js";
+import { DiscordError, addOwnerChannel, discordAvailable, discordState, dropOwnerChannels, removeDiscord, removeOwnerChannel, setDiscordToken, setWatched } from "./discord.js";
+import { DiscordMeError, cancelDiscordSignIn, discordSignInInput, discordSignInView, removeDiscordMe, startDiscordSignIn } from "./discordme.js";
+import { TgError, cancelTelegramSignIn, removeTelegramAccount, setWatchedChats, startTelegramSignIn, telegramPassword, tgAvailable, tgHostOpen, tgState } from "./tgwatch.js";
 import { calendarState, connectCaldavCalendar, connectGoogleCalendar, connectMicrosoftCalendar, finishGoogleCalendar, setGoogleClient, davHostOpen, decideChange as decideCalendarChange, disconnectCalendar, dropCalendarTokens, setOwnerTz } from "./calendar.js";
 import { addAccount, decideDraft, getAccount as getMailAccount, MailError, mailHostOpen, mailState, dropMailTokens, microsoftSignIn, removeAccount, startMicrosoft, testAccount } from "./mail.js";
 import { benchState, startBench } from "./houndBench.js";
@@ -476,6 +478,8 @@ app.get("/internal/egress/check", async (c) => {
   if (c.req.query("mail")) return c.text(mailHostOpen(c.req.query("host") ?? "") ? "OK" : "ERR");
   // port 2080 (dav=1): open only to a server the owner connected a calendar on
   if (c.req.query("dav")) return c.text(davHostOpen(c.req.query("host") ?? "") ? "OK" : "ERR");
+  // Telegram's own servers (tg=1; the proxy has already checked the address is one of theirs): only while an account is signed in or signing in
+  if (c.req.query("tg")) return c.text(tgHostOpen() ? "OK" : "ERR");
   return c.text(proxyCheck(c.req.query("host") ?? "") ? "OK" : "ERR");
 });
 
@@ -825,7 +829,7 @@ app.post("/api/projects/:id/ditto-sync", async (c) => {
 /** Deletes the project record only: its chats become unfiled and its workspace folder stays on disk. */
 // ---------- bots (bots.ts): a project with a job, a dog and limits ----------
 // (chief is never set from here: the Alpha Dog is made by BitBull, and setBot keeps the flag it has)
-const BotSchema = z.object({ title: z.string().max(80).optional(), dog: z.enum(DOGS).optional(), shell: z.boolean().optional(), web: z.boolean().optional(), mail: z.array(z.string().max(40)).max(12).optional(), calendar: z.array(z.string().max(40)).max(12).optional(), discord: z.array(z.string().max(40)).max(40).optional(), model: z.string().max(160).optional(), taostats: z.boolean().optional() });
+const BotSchema = z.object({ title: z.string().max(80).optional(), dog: z.enum(DOGS).optional(), shell: z.boolean().optional(), web: z.boolean().optional(), mail: z.array(z.string().max(40)).max(12).optional(), calendar: z.array(z.string().max(40)).max(12).optional(), discord: z.array(z.string().max(40)).max(40).optional(), telegram: z.array(z.string().max(40)).max(40).optional(), model: z.string().max(160).optional(), taostats: z.boolean().optional() });
 
 app.post("/api/bots", async (c) => {
   const raw = await c.req.json();
@@ -860,7 +864,7 @@ app.put("/api/projects/:id/bot", async (c) => {
 
 // ---------- Discord for bots (discord.ts): the owner's own Discord bot, the channels they tick, read-only ----------
 const discordFail = (c: Context, e: unknown) => {
-  if (e instanceof DiscordError) return c.json({ error: e.message }, 400);
+  if (e instanceof DiscordError || e instanceof DiscordMeError || e instanceof TgError) return c.json({ error: e.message }, 400);
   throw e;
 };
 app.get("/api/discord", (c) => c.json(discordState()));
@@ -890,6 +894,94 @@ app.put("/api/discord/channels", async (c) => {
   try {
     await setWatched(body.channels);
     return c.json(discordState());
+  } catch (e) {
+    return discordFail(c, e);
+  }
+});
+
+// Discord signed in as the owner, in BitBull's own browser (discordme.ts). The sign-in page is shown as a picture;
+// the owner's clicks and typing go to that page only, and only until it is signed in.
+app.post("/api/discord/me/start", async (c) => {
+  try {
+    await startDiscordSignIn();
+    return c.json({ ok: true }, 201);
+  } catch (e) {
+    return discordFail(c, e);
+  }
+});
+app.get("/api/discord/me/view", async (c) => c.json({ ...(await discordSignInView()), state: discordState() }));
+app.post("/api/discord/me/input", async (c) => {
+  const body = z.object({ click: z.object({ x: z.number(), y: z.number() }).optional(), text: z.string().max(300).optional(), key: z.enum(["Enter", "Tab", "Backspace", "Escape"]).optional() }).parse(await c.req.json());
+  try {
+    await discordSignInInput(body);
+    return c.json({ ok: true });
+  } catch (e) {
+    return discordFail(c, e);
+  }
+});
+app.post("/api/discord/me/cancel", async (c) => {
+  await cancelDiscordSignIn();
+  return c.json(discordState());
+});
+app.delete("/api/discord/me", (c) => {
+  removeDiscordMe();
+  dropOwnerChannels();
+  return c.json(discordState());
+});
+app.post("/api/discord/me/channels", async (c) => {
+  const body = z.object({ link: z.string().max(200) }).parse(await c.req.json());
+  try {
+    await addOwnerChannel(body.link);
+    return c.json(discordState());
+  } catch (e) {
+    return discordFail(c, e);
+  }
+});
+app.delete("/api/discord/me/channels/:id", (c) => {
+  removeOwnerChannel(c.req.param("id"));
+  return c.json(discordState());
+});
+
+// ---------- Telegram signed in as the owner (tgwatch.ts): QR sign-in, the chats they tick, read-only ----------
+app.get("/api/telegram-account", (c) => c.json(tgState()));
+app.post("/api/telegram-account/start", async (c) => {
+  const body = z.object({ apiId: z.union([z.string().max(20), z.number()]).optional(), apiHash: z.string().max(64).optional() }).parse(await c.req.json());
+  try {
+    await startTelegramSignIn(body);
+    return c.json(tgState(), 201);
+  } catch (e) {
+    return discordFail(c, e);
+  }
+});
+app.post("/api/telegram-account/password", async (c) => {
+  const body = z.object({ password: z.string().max(256) }).parse(await c.req.json());
+  try {
+    telegramPassword(body.password);
+    return c.json(tgState());
+  } catch (e) {
+    return discordFail(c, e);
+  }
+});
+app.post("/api/telegram-account/cancel", (c) => {
+  cancelTelegramSignIn();
+  return c.json(tgState());
+});
+app.delete("/api/telegram-account", async (c) => {
+  await removeTelegramAccount();
+  return c.json(tgState());
+});
+app.get("/api/telegram-account/available", async (c) => {
+  try {
+    return c.json({ chats: await tgAvailable() });
+  } catch (e) {
+    return discordFail(c, e);
+  }
+});
+app.put("/api/telegram-account/chats", async (c) => {
+  const body = z.object({ chats: z.array(z.number().int()).max(40) }).parse(await c.req.json());
+  try {
+    await setWatchedChats(body.chats);
+    return c.json(tgState());
   } catch (e) {
     return discordFail(c, e);
   }

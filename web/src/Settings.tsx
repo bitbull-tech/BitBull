@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, type AppConfig, type IntegrationInfo, type IntegrationStatus, type SettingGroup, type SettingRow, type LeadpoetState, type Status, type TelegramState , type DiscordState, type MailState } from './api'
+import { api, type AppConfig, type IntegrationInfo, type IntegrationStatus, type SettingGroup, type SettingRow, type LeadpoetState, type Status, type TelegramState , type DiscordState, type TgAccountState, type MailState } from './api'
 import { IconCheck, IconLogout, IconMonitor, IconMoon, IconRefresh, IconSun, IconX } from './icons'
 import type { ThemePref } from './theme'
 import { applyBrand, DEFAULT_SCHEME, getBrand, PRESETS, type Scheme, type SchemePart } from './brand'
@@ -26,7 +26,10 @@ export function Settings({
   onModelsRefreshed,
   onOpenMail,
   onOpenDiscord,
+  onOpenTelegramAccount,
 }: {
+  /** Telegram watching (signed in as the owner) has its own window */
+  onOpenTelegramAccount?: () => void
   /** Discord watching has its own window too */
   onOpenDiscord?: () => void
   cfg: AppConfig
@@ -41,7 +44,9 @@ export function Settings({
   const [tab, setTab] = useState<Tab>('status')
   const [mailboxes, setMailboxes] = useState<MailState | null>(null)
   const [dc, setDc] = useState<DiscordState | null>(null)
+  const [tga, setTga] = useState<TgAccountState | null>(null)
   useEffect(() => {
+    if (tab === 'integrations') void api.tgAccount().then(setTga).catch(() => {})
     if (tab === 'integrations') void api.discord().then(setDc).catch(() => {})
     if (tab === 'integrations') void api.mail().then(setMailboxes).catch(() => {})
   }, [tab])
@@ -196,18 +201,37 @@ export function Settings({
               {onOpenDiscord && (
                 <section className="int-card" id="int-discord">
                   <div className="int-head">
-                    <div className={`status-card mini ${dc?.connected ? (dc.vault === 'locked' || dc.channels.some((c) => c.lastError) ? 'warn' : 'ok') : ''}`}>
+                    <div className={`status-card mini ${dc?.connected || dc?.me?.connected ? (dc.vault === 'locked' || dc.channels.some((c) => c.lastError) ? 'warn' : 'ok') : ''}`}>
                       <span className="pulse" />
                     </div>
                     <div className="grow">
                       <b>Discord watching</b>
                       <div className="muted small">
-                        BitBull Bots read the Discord channels you choose and report what matters, through a Discord bot of your own. Read-only: nothing is posted, and your own Discord login is never used.{' '}
-                        {dc ? (dc.connected ? `${dc.channels.length} channel${dc.channels.length === 1 ? '' : 's'} watched${dc.vault === 'locked' ? '. Paused: the vault is locked.' : '.'}` : 'Not set up yet.') : ''}
+                        BitBull Bots read the Discord channels you choose and report what matters: through a Discord bot of your own, or signed in as you in BitBull’s own browser (at your own risk under Discord’s terms). Read-only either way: nothing is posted.{' '}
+                        {dc ? (dc.connected || dc.me?.connected ? `${dc.channels.length} channel${dc.channels.length === 1 ? '' : 's'} watched${dc.vault === 'locked' ? '. Paused: the vault is locked.' : '.'}` : 'Not set up yet.') : ''}
                       </div>
                     </div>
                     <button className="btn primary" onClick={onOpenDiscord}>
-                      {dc?.connected ? 'Manage channels' : 'Set up Discord'}
+                      {dc?.connected || dc?.me?.connected ? 'Manage channels' : 'Set up Discord'}
+                    </button>
+                  </div>
+                </section>
+              )}
+              {onOpenTelegramAccount && (
+                <section className="int-card" id="int-telegram-account">
+                  <div className="int-head">
+                    <div className={`status-card mini ${tga?.connected ? (tga.vault === 'locked' || tga.chats.some((c) => c.lastError) ? 'warn' : 'ok') : ''}`}>
+                      <span className="pulse" />
+                    </div>
+                    <div className="grow">
+                      <b>Telegram watching</b>
+                      <div className="muted small">
+                        BitBull Bots read the Telegram groups and channels you choose, signed in as you with Telegram’s QR code. Read-only: nothing is sent, joined or marked as read. Separate from the BitBull bot you chat with.{' '}
+                        {tga ? (tga.connected ? `Signed in as ${tga.name}; ${tga.chats.length} chat${tga.chats.length === 1 ? '' : 's'} watched${tga.vault === 'locked' ? '. Paused: the vault is locked.' : '.'}` : 'Not signed in yet.') : ''}
+                      </div>
+                    </div>
+                    <button className="btn primary" onClick={onOpenTelegramAccount}>
+                      {tga?.connected ? 'Manage chats' : 'Sign in to Telegram'}
                     </button>
                   </div>
                 </section>

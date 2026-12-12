@@ -50,6 +50,8 @@ export interface BotMeta {
   calendar?: string[]
   /** Discord channels it may read (watched-channel ids); sealed the same way */
   discord?: string[]
+  /** Telegram groups and channels it may read through the owner's account; sealed the same way */
+  telegram?: string[]
   /** may read Bittensor data from Taostats through BitBull */
   taostats?: boolean
   /** the model this bot runs on ('' = BitBull's default) */
@@ -64,7 +66,27 @@ export interface DiscordState {
   connected: boolean
   bot: { id: string; name: string } | null
   invite: string | null
-  channels: { id: string; channelId: string; name: string; guildId: string; guild: string; lastOkAt?: number; lastError?: string; bots: string[] }[]
+  /** signed in as the owner, in BitBull's own browser (server/src/discordme.ts) */
+  me?: { connected: boolean; signingIn: boolean }
+  channels: { id: string; channelId: string; name: string; guildId: string; guild: string; via?: 'you'; lastOkAt?: number; lastError?: string; bots: string[] }[]
+}
+/** The sign-in page of BitBull's own browser, as a picture */
+export interface DiscordView {
+  status: 'none' | 'open' | 'done' | 'failed'
+  image?: string
+  error?: string
+  width: number
+  height: number
+  state: DiscordState
+}
+/** Telegram signed in as the owner (server/src/tgwatch.ts). Never the hash, the session or a password. */
+export interface TgAccountState {
+  vault: 'locked' | 'unlocked'
+  connected: boolean
+  name: string
+  apiId: number | null
+  signIn: { status: 'starting' | 'qr' | 'scanned' | 'password' | 'done' | 'failed'; url?: string; expiresAt?: number; error?: string; wrongPassword?: boolean } | null
+  chats: { id: string; chatId: number; title: string; kind: string; lastOkAt?: number; lastError?: string; bots: string[] }[]
 }
 export interface DiscordGuild {
   id: string
@@ -853,6 +875,20 @@ export const api = {
   discordRemove: () => req<DiscordState>('/api/discord/token', { method: 'DELETE' }),
   discordAvailable: () => req<{ guilds: DiscordGuild[] }>('/api/discord/available'),
   discordChannels: (channels: string[]) => req<DiscordState>('/api/discord/channels', { method: 'PUT', body: JSON.stringify({ channels }) }),
+  discordMeStart: () => req<{ ok: boolean }>('/api/discord/me/start', { method: 'POST' }),
+  discordMeView: () => req<DiscordView>('/api/discord/me/view'),
+  discordMeInput: (v: { click?: { x: number; y: number }; text?: string; key?: string }) => req<{ ok: boolean }>('/api/discord/me/input', { method: 'POST', body: JSON.stringify(v) }),
+  discordMeCancel: () => req<DiscordState>('/api/discord/me/cancel', { method: 'POST' }),
+  discordMeRemove: () => req<DiscordState>('/api/discord/me', { method: 'DELETE' }),
+  discordMeAdd: (link: string) => req<DiscordState>('/api/discord/me/channels', { method: 'POST', body: JSON.stringify({ link }) }),
+  discordMeDrop: (id: string) => req<DiscordState>(`/api/discord/me/channels/${id}`, { method: 'DELETE' }),
+  tgAccount: () => req<TgAccountState>('/api/telegram-account'),
+  tgAccountStart: (v: { apiId?: string; apiHash?: string }) => req<TgAccountState>('/api/telegram-account/start', { method: 'POST', body: JSON.stringify(v) }),
+  tgAccountPassword: (password: string) => req<TgAccountState>('/api/telegram-account/password', { method: 'POST', body: JSON.stringify({ password }) }),
+  tgAccountCancel: () => req<TgAccountState>('/api/telegram-account/cancel', { method: 'POST' }),
+  tgAccountRemove: () => req<TgAccountState>('/api/telegram-account', { method: 'DELETE' }),
+  tgAccountAvailable: () => req<{ chats: { chatId: number; title: string; kind: string }[] }>('/api/telegram-account/available'),
+  tgAccountChats: (chats: number[]) => req<TgAccountState>('/api/telegram-account/chats', { method: 'PUT', body: JSON.stringify({ chats }) }),
   mailAdd: (v: { provider: string; address: string; password: string; host?: string; label?: string }) => req<MailState>('/api/mail/accounts', { method: 'POST', body: JSON.stringify(v) }),
   mailMicrosoftStart: (v: { address: string; clientId?: string; label?: string }) => req<{ signIn: MsSignIn }>('/api/mail/microsoft/start', { method: 'POST', body: JSON.stringify(v) }),
   mailMicrosoftStatus: (id: string) => req<{ signIn: MsSignIn; state?: MailState }>(`/api/mail/microsoft/${id}`),

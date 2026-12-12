@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { api, clearToken, getToken, setToken, Unauthorized, type AppConfig, type EngineId, type Model, type Project, type Session, type Status, type Swarm, type MailState, type DiscordState } from './api'
+import { api, clearToken, getToken, setToken, Unauthorized, type AppConfig, type EngineId, type Model, type Project, type Session, type Status, type Swarm, type MailState, type DiscordState, type TgAccountState } from './api'
 import { getBrand } from './brand'
 import { BrandMark } from './BrandMark'
 import { Chat } from './Chat'
@@ -11,6 +11,7 @@ import { ProjectDialog } from './ProjectDialog'
 import { BotDialog, BotImportDialog, BotsHome, dogOf, ModeSwitch, type Mode } from './Bots'
 import { MailDialog } from './Mail'
 import { DiscordDialog } from './Discord'
+import { TelegramAccountDialog } from './TelegramAccount'
 import { PoundDialog, POUND_ROLES } from './Pound'
 import { FilesDialog } from './FilesDialog'
 import { HelpDialog, showHelpPage } from './HelpDialog'
@@ -352,12 +353,15 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
   }, [])
   const [discordOpen, setDiscordOpen] = useState(false)
   const [discord, setDiscord] = useState<DiscordState | null>(null)
+  const [tgOpen, setTgOpen] = useState(false)
+  const [tg, setTg] = useState<TgAccountState | null>(null)
   // drafts bots have written arrive while you are elsewhere: look now and then while on the Bots side
   useEffect(() => {
     if (mode !== 'bots') return
     const load = () => {
       void api.mail().then(setMail).catch(() => {})
       void api.discord().then(setDiscord).catch(() => {})
+      void api.tgAccount().then(setTg).catch(() => {})
     }
     load()
     const t = setInterval(load, 30_000)
@@ -1186,6 +1190,8 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
               mail={mail}
               discord={discord}
               onOpenDiscord={() => setDiscordOpen(true)}
+              telegram={tg}
+              onOpenTelegram={() => setTgOpen(true)}
               bots={botProjects}
               models={models}
               onOpenMail={() => setMailOpen(true)}
@@ -1270,6 +1276,7 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
           onModelsRefreshed={() => void loadModels()}
           onOpenMail={() => (setSettingsOpen(false), setMailOpen(true))}
           onOpenDiscord={() => (setSettingsOpen(false), setDiscordOpen(true))}
+          onOpenTelegramAccount={() => (setSettingsOpen(false), setTgOpen(true))}
         />
       )}
       {theatre && swarm && (
@@ -1416,6 +1423,8 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
           onOpenMail={() => setMailOpen(true)}
           discord={discord}
           onOpenDiscord={() => setDiscordOpen(true)}
+          telegram={tg}
+          onOpenTelegram={() => setTgOpen(true)}
           models={models}
           onSaved={(p, isNew) => {
             setBotDialog(null)
@@ -1431,6 +1440,7 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
         />
       )}
       {mailOpen && <MailDialog state={mail} onState={setMail} onClose={() => (setMailOpen(false), setMailNotice(null))} notice={mailNotice} />}
+      {tgOpen && <TelegramAccountDialog state={tg} onState={setTg} onClose={() => setTgOpen(false)} />}
       {discordOpen && <DiscordDialog state={discord} onState={setDiscord} onClose={() => setDiscordOpen(false)} />}
       {botImport && (
         <BotImportDialog

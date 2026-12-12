@@ -3,11 +3,164 @@
  * for BitBull to watch, and how to bring in announcements from servers they only belong to.
  * Read-only: nothing here, and nothing a bot is given, can post.
  */
-import { useEffect, useState } from 'react'
-import { api, type DiscordGuild, type DiscordState } from './api'
+import { useEffect, useRef, useState } from 'react'
+import { api, type DiscordGuild, type DiscordState, type DiscordView } from './api'
 import { IconRefresh, IconX } from './icons'
 
 const readable = (e: unknown) => (e instanceof Error ? e.message : String(e))
+
+/**
+ * The other route: sign in to Discord as yourself, in BitBull's own browser, and list channels by
+ * their links. Covers what a bot can't be added to; against Discord's terms, and said so here.
+ */
+function DiscordAsYou({ state, onState, locked }: { state: DiscordState | null; onState: (s: DiscordState) => void; locked: boolean }) {
+  const [view, setView] = useState<DiscordView | null>(null)
+  const [open, setOpen] = useState(false)
+  const [text, setText] = useState('')
+  const [link, setLink] = useState('')
+  const [busy, setBusy] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const img = useRef<HTMLImageElement>(null)
+  const me = state?.me
+  const mine = (state?.channels ?? []).filter((c) => c.via === 'you')
+
+  // while the sign-in is open, show BitBull's browser about once a second
+  useEffect(() => {
+    if (!open) return
+    let stop = false
+    const tick = async () => {
+      try {
+        const v = await api.discordMeView()
+        if (stop) return
+        setView(v)
+        if (v.status !== 'open') {
+          onState(v.state)
+          setOpen(false)
+          if (v.status === 'failed') setError(v.error ?? 'The sign-in did not finish.')
+          return
+        }
+      } catch (e) {
+        if (!stop) setError(readable(e))
+      }
+      if (!stop) setTimeout(tick, 1100)
+    }
+    void tick()
+    return () => {
+      stop = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+
+  const act = async (key: string, fn: () => Promise<unknown>) => {
+    setBusy(key)
+    setError(null)
+    try {
+      await fn()
+      return true
+    } catch (e) {
+      setError(readable(e))
+      return false
+    } finally {
+      setBusy(null)
+    }
+  }
+  const send = (v: { click?: { x: number; y: number }; text?: string; key?: string }) => void api.discordMeInput(v).catch((e) => setError(readable(e)))
+
+  return (
+    <div className="mail-form">
+      <b>Or: sign in as yourself</b>
+      <small className="muted">
+        For channels a bot can’t be added to, such as ordinary chat in a server you don’t run. BitBull opens Discord’s own web page in a browser of its own (not your Chrome), you sign in there, and a dog can then read the channels you list. It can’t click, type or post: the only thing a dog can cause is the reading of a listed channel.
+      </small>
+      <small className="pound-warn">Discord’s terms don’t allow automating a personal account, and Discord does ban accounts for it. Reading through the real web page is the least conspicuous way, not a safe one. This is at your own risk.</small>
+      {!me?.connected && !open && (
+        <div className="form-actions">
+          <button className="btn primary" disabled={locked || !!busy} onClick={() => void act('start', () => api.discordMeStart()).then((ok) => ok && (setView(null), setOpen(true)))}>
+            {busy === 'start' ? 'Opening Discord…' : 'Sign in as me'}
+          </button>
+        </div>
+      )}
+      {open && (
+        <div className="dc-view">
+          <small>
+            This is BitBull’s own browser. Easiest: open Discord on your phone → You → Scan QR Code, and scan the code below. Or click a box in the picture and type into it here.
+          </small>
+          {view?.image ? (
+            <img
+              ref={img}
+              className="dc-shot"
+              src={`data:image/jpeg;base64,${view.image}`}
+              alt="Discord’s sign-in page in BitBull’s browser"
+              draggable={false}
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect()
+                send({ click: { x: Math.round(((e.clientX - r.left) / r.width) * view.width), y: Math.round(((e.clientY - r.top) / r.height) * view.height) } })
+              }}
+            />
+          ) : (
+            <p className="muted small">Opening Discord’s sign-in page…</p>
+          )}
+          <div className="dav-help-row">
+            <input type="password" value={text} onChange={(e) => setText(e.target.value)} placeholder="Type here, then Send to the clicked box" autoComplete="off" spellCheck={false} onKeyDown={(e) => e.key === 'Enter' && text && (send({ text }), setText(''))} />
+            <button type="button" className="btn sm" disabled={!text} onClick={() => (send({ text }), setText(''))}>
+              Send
+            </button>
+            <button type="button" className="btn sm" onClick={() => send({ key: 'Enter' })}>
+              Enter
+            </button>
+            <button type="button" className="btn sm" onClick={() => send({ key: 'Tab' })}>
+              Tab
+            </button>
+            <button type="button" className="link small" onClick={() => void api.discordMeCancel().then(onState).finally(() => setOpen(false))}>
+              Cancel
+            </button>
+          </div>
+          <small className="muted">What you type here goes to that page and nowhere else. It is hidden as you type.</small>
+        </div>
+      )}
+      {me?.connected && (
+        <>
+          <div className="mail-acct">
+            <div className="mail-acct-who">
+              <b>Signed in as you</b>
+              <small className="pound-ok">The browser opens only to read, then closes. To end it at Discord too: User Settings → Devices.</small>
+            </div>
+            <span />
+            <button className="btn sm" disabled={!!busy} onClick={() => confirm('Remove BitBull’s Discord sign-in and the channels read with it?') && void act('remove', async () => onState(await api.discordMeRemove()))}>
+              Remove
+            </button>
+          </div>
+          {mine.map((c) => (
+            <div className="mail-acct" key={c.id}>
+              <div className="mail-acct-who">
+                <b>#{c.name}</b>
+                <small>
+                  {c.guild} · {c.bots.length ? `read by ${c.bots.join(', ')}` : 'tick it for a bot in that bot’s settings'}
+                </small>
+                {c.lastError && <small className="pound-warn">{c.lastError}</small>}
+              </div>
+              <span />
+              <button className="btn sm" disabled={!!busy} onClick={() => void act(c.id, async () => onState(await api.discordMeDrop(c.id)))}>
+                Stop watching
+              </button>
+            </div>
+          ))}
+          <label>
+            <span>Add a channel</span>
+            <div className="dav-help-row">
+              <input value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://discord.com/channels/…/…" spellCheck={false} />
+              <button type="button" className="btn sm" disabled={!link.trim() || !!busy || locked} onClick={() => void act('add', async () => onState(await api.discordMeAdd(link.trim()))).then((ok) => ok && setLink(''))}>
+                {busy === 'add' ? 'Opening it…' : 'Add'}
+              </button>
+            </div>
+            <small className="muted">In Discord, right-click the channel → Copy Link. BitBull opens it once to check it and read its name.</small>
+          </label>
+        </>
+      )}
+      {error && <p className="error">{error}</p>}
+    </div>
+  )
+}
 
 export function DiscordDialog({ state, onState, onClose }: { state: DiscordState | null; onState: (s: DiscordState) => void; onClose: () => void }) {
   const [token, setToken] = useState('')
@@ -27,7 +180,8 @@ export function DiscordDialog({ state, onState, onClose }: { state: DiscordState
 
   const connected = !!state?.connected
   const locked = state?.vault === 'locked'
-  const watched = state?.channels ?? []
+  // the Discord bot's channels; the ones read as you are listed in their own section below
+  const watched = (state?.channels ?? []).filter((c) => c.via !== 'you')
   const ticked = picked ?? watched.map((c) => c.channelId)
   const changed = picked !== null && (picked.length !== watched.length || picked.some((id) => !watched.some((c) => c.channelId === id)))
 
@@ -217,6 +371,7 @@ export function DiscordDialog({ state, onState, onClose }: { state: DiscordState
             </>
           )}
           {error && <p className="error">{error}</p>}
+          <DiscordAsYou state={state} onState={onState} locked={!!locked} />
         </div>
       </div>
     </div>
