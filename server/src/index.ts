@@ -59,7 +59,7 @@ import { alphaModel, jobsFor, poundFor, ROLE_INFO, ROLES, setPound } from "./pou
 import { botFor, botModel, castFor, dogsTaken, DOGS, isBot, setBot, unsetBot } from "./bots.js";
 import { createImported, EXPORT_PROMPT, parseExport } from "./botImport.js";
 import { ensureChief } from "./botTeam.js";
-import { DiscordError, addOwnerChannel, discordAvailable, discordState, dropOwnerChannels, removeDiscord, removeOwnerChannel, setDiscordToken, setWatched } from "./discord.js";
+import { DiscordError, addOwnerChannel, addOwnerServer, discordAvailable, discordState, dropOwnerChannels, removeDiscord, removeOwnerChannel, setDiscordToken, setWatched } from "./discord.js";
 import { DiscordMeError, cancelDiscordSignIn, discordSignInInput, discordSignInView, removeDiscordMe, startDiscordSignIn } from "./discordme.js";
 import { TgError, cancelTelegramSignIn, removeTelegramAccount, setWatchedChats, startTelegramSignIn, telegramPassword, tgAvailable, tgHostOpen, tgState } from "./tgwatch.js";
 import { calendarState, connectCaldavCalendar, connectGoogleCalendar, connectMicrosoftCalendar, finishGoogleCalendar, setGoogleClient, davHostOpen, decideChange as decideCalendarChange, disconnectCalendar, dropCalendarTokens, setOwnerTz } from "./calendar.js";
@@ -929,9 +929,10 @@ app.delete("/api/discord/me", (c) => {
   return c.json(discordState());
 });
 app.post("/api/discord/me/channels", async (c) => {
-  const body = z.object({ link: z.string().max(200) }).parse(await c.req.json());
+  const body = z.object({ link: z.string().max(200), whole: z.boolean().optional() }).parse(await c.req.json());
   try {
-    await addOwnerChannel(body.link);
+    if (body.whole) await addOwnerServer(body.link);
+    else await addOwnerChannel(body.link);
     return c.json(discordState());
   } catch (e) {
     return discordFail(c, e);

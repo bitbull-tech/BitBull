@@ -133,9 +133,9 @@ function DiscordAsYou({ state, onState, locked }: { state: DiscordState | null; 
           {mine.map((c) => (
             <div className="mail-acct" key={c.id}>
               <div className="mail-acct-who">
-                <b>#{c.name}</b>
+                <b>{c.whole ? c.guild : `#${c.name}`}</b>
                 <small>
-                  {c.guild} · {c.bots.length ? `read by ${c.bots.join(', ')}` : 'tick it for a bot in that bot’s settings'}
+                  {c.whole ? `The whole server, ${c.name}` : c.guild} · {c.bots.length ? `read by ${c.bots.join(', ')}` : 'tick it for a bot in that bot’s settings'}
                 </small>
                 {c.lastError && <small className="pound-warn">{c.lastError}</small>}
               </div>
@@ -146,14 +146,19 @@ function DiscordAsYou({ state, onState, locked }: { state: DiscordState | null; 
             </div>
           ))}
           <label>
-            <span>Add a channel</span>
+            <span>Add a server or a channel</span>
             <div className="dav-help-row">
               <input value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://discord.com/channels/…/…" spellCheck={false} />
+              <button type="button" className="btn sm primary" disabled={!link.trim() || !!busy || locked} onClick={() => void act('addall', async () => onState(await api.discordMeAdd(link.trim(), true))).then((ok) => ok && setLink(''))}>
+                {busy === 'addall' ? 'Listing its channels…' : 'Watch the whole server'}
+              </button>
               <button type="button" className="btn sm" disabled={!link.trim() || !!busy || locked} onClick={() => void act('add', async () => onState(await api.discordMeAdd(link.trim()))).then((ok) => ok && setLink(''))}>
-                {busy === 'add' ? 'Opening it…' : 'Add'}
+                {busy === 'add' ? 'Opening it…' : 'Just this channel'}
               </button>
             </div>
-            <small className="muted">In Discord, right-click the channel → Copy Link. BitBull opens it once to check it and read its name.</small>
+            <small className="muted">
+              In Discord, right-click any channel → Copy Link. For a whole server, BitBull finds every channel you can see in it each time it looks, so new channels are picked up, and a dog reads only the ones with something new. Reading a channel as you marks it as read in your own Discord, as opening it yourself would.
+            </small>
           </label>
         </>
       )}

@@ -88,6 +88,8 @@ A bot can watch Discord channels and tell you what matters: on demand, as a sche
 - **Discord's terms don't allow automating a personal account, and Discord bans accounts for it.** Reading through the real web page is the least conspicuous way to do it, not a safe one. BitBull says so where you switch it on.
 - **A dog never drives the browser.** The one thing a dog can cause is: open a listed channel's address, copy out the messages showing, close the page. There is no tool that clicks, types or posts. Clicking and typing exist only for you, only on the sign-in page.
 - **The session is in the vault.** It is loaded into a private window in memory; no browser profile is written to disk. The browser opens to read and closes again, so the account isn't shown online all day.
+- **Whole servers.** Paste the link of any channel and choose **Watch the whole server**: BitBull finds every channel you can see in it each time it looks (so new channels are picked up), and a dog asking for what is new opens only the channels Discord marks unread, a few per call, not all of them. A dog can also list the server's channels or read one by name.
+- **Reading marks as read.** Opening a channel as you clears its unread mark in your own Discord, exactly as opening it yourself would. A dog still reports each message once, from its own record of what it has seen.
 - **It reads what the page shows:** the most recent screenful of a channel. A dog on a schedule should check often enough not to miss any. If Discord changes its page, a dog reports the page's text as it is and says it couldn't pick the messages apart.
 
 ### Telegram: watch chosen groups and channels, as you

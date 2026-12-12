@@ -68,7 +68,7 @@ export interface DiscordState {
   invite: string | null
   /** signed in as the owner, in BitBull's own browser (server/src/discordme.ts) */
   me?: { connected: boolean; signingIn: boolean }
-  channels: { id: string; channelId: string; name: string; guildId: string; guild: string; via?: 'you'; lastOkAt?: number; lastError?: string; bots: string[] }[]
+  channels: { id: string; channelId: string; name: string; guildId: string; guild: string; via?: 'you'; /** the whole server, every channel you can see in it */ whole?: boolean; lastOkAt?: number; lastError?: string; bots: string[] }[]
 }
 /** The sign-in page of BitBull's own browser, as a picture */
 export interface DiscordView {
@@ -880,7 +880,7 @@ export const api = {
   discordMeInput: (v: { click?: { x: number; y: number }; text?: string; key?: string }) => req<{ ok: boolean }>('/api/discord/me/input', { method: 'POST', body: JSON.stringify(v) }),
   discordMeCancel: () => req<DiscordState>('/api/discord/me/cancel', { method: 'POST' }),
   discordMeRemove: () => req<DiscordState>('/api/discord/me', { method: 'DELETE' }),
-  discordMeAdd: (link: string) => req<DiscordState>('/api/discord/me/channels', { method: 'POST', body: JSON.stringify({ link }) }),
+  discordMeAdd: (link: string, whole = false) => req<DiscordState>('/api/discord/me/channels', { method: 'POST', body: JSON.stringify({ link, whole }) }),
   discordMeDrop: (id: string) => req<DiscordState>(`/api/discord/me/channels/${id}`, { method: 'DELETE' }),
   tgAccount: () => req<TgAccountState>('/api/telegram-account'),
   tgAccountStart: (v: { apiId?: string; apiHash?: string }) => req<TgAccountState>('/api/telegram-account/start', { method: 'POST', body: JSON.stringify(v) }),

@@ -230,10 +230,10 @@ function BotResources({
                 return (
                   <div className="res-item" key={id}>
                     <div className="res-line">
-                      <b>{c ? `#${c.name}` : 'Removed'}</b>
+                      <b>{c ? (c.whole ? c.guild : `#${c.name}`) : 'Removed'}</b>
                       {c ? discord?.vault === 'locked' ? <span className="pill warn">vault locked</span> : !discord?.connected ? <span className="pill bad">not connected</span> : c.lastError ? <span className="pill bad">needs attention</span> : <span className="pill ok">watching</span> : <span className="pill bad">gone</span>}
                     </div>
-                    <div className="res-sub">{c ? `${c.guild}${c.via === 'you' ? ' · read as you' : ''}` : 'This channel is no longer watched.'}</div>
+                    <div className="res-sub">{c ? `${c.whole ? `Whole server, ${c.name}` : c.guild}${c.via === 'you' ? ' · read as you' : ''}` : 'This channel is no longer watched.'}</div>
                     {c?.lastError && <div className="res-sub error">{c.lastError}</div>}
                   </div>
                 )

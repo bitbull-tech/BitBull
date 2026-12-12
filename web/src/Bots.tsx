@@ -263,8 +263,8 @@ export function BotDialog({
               <label key={c.id} className="int-row">
                 <input type="checkbox" checked={chans.includes(c.id)} onChange={() => setChans((b) => (b.includes(c.id) ? b.filter((x) => x !== c.id) : [...b, c.id]))} />
                 <div>
-                  <b>Discord: #{c.name}</b>
-                  <small>{c.guild}{c.via === 'you' ? ', read as you' : ''}. Read only. It can’t post, reply, react or join anything.</small>
+                  <b>Discord: {c.whole ? `${c.guild} (whole server)` : `#${c.name}`}</b>
+                  <small>{c.whole ? c.name : c.guild}{c.via === 'you' ? ', read as you' : ''}. Read only. It can’t post, reply, react or join anything.</small>
                 </div>
               </label>
             ))}

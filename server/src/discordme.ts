@@ -30,6 +30,8 @@ const VAULT_KEY = "DISCORD_SESSION";
 const ORIGIN = "https://discord.com";
 /** A channel's address in Discord's web app: server id, then channel id. */
 export const CHANNEL_LINK = /^https:\/\/(?:(?:ptb|canary)\.)?discord\.com\/channels\/(\d{15,22})\/(\d{15,22})\/?$/;
+/** A whole server's address: the server id alone, or any channel in it. */
+export const SERVER_LINK = /^https:\/\/(?:(?:ptb|canary)\.)?discord\.com\/channels\/(\d{15,22})(?:\/\d{15,22})?\/?$/;
 const VIEW = { width: 900, height: 720 };
 
 export class DiscordMeError extends Error {}
@@ -238,6 +240,105 @@ export async function readChannelAsOwner(guildId: string, channelId: string): Pr
   } catch (e) {
     if (e instanceof DiscordMeError) throw e;
     throw new DiscordMeError(`BitBull's browser couldn't read that channel (${e instanceof Error ? e.message.split("\n")[0].slice(0, 160) : "error"}).`);
+  } finally {
+    await ctx.close().catch(() => {});
+    later();
+  }
+}
+
+// ---------- reading a whole server: its channel list, then the channels with something new ----------
+
+export interface ServerChannel {
+  id: string;
+  name: string;
+  unread: boolean;
+}
+
+/**
+ * Run in the page. The channel list down the side is a scrolling list that only draws the rows
+ * in view, so it is scrolled through from top to bottom and every channel link seen is noted:
+ * its id from the address, its name, and whether Discord marks it unread. Voice and stage
+ * channels are left out: there is nothing to read in them.
+ */
+const CHANNELS = `(async (guild) => {
+  const seen = new Map();
+  const grab = () => {
+    for (const a of document.querySelectorAll('a[href^="/channels/' + guild + '/"]')) {
+      const id = (a.getAttribute("href").match(/\\/(\\d{15,22})$/) || [])[1];
+      if (!id) continue;
+      const label = a.getAttribute("aria-label") || a.textContent || "";
+      if (/\\((voice|stage) channel\\)/i.test(label)) continue;
+      const unread = /(^|[ ,])unread/i.test(label) || !!a.closest('[class*="modeUnread"]');
+      const name = label.replace(/^\\s*(\\d+ mentions?,\\s*)?unread,\\s*/i, "").replace(/\\s*\\([^)]*channel[^)]*\\)\\s*$/i, "").replace(/\\s+/g, " ").trim();
+      const had = seen.get(id);
+      seen.set(id, { id, name: name || (had && had.name) || id, unread: unread || !!(had && had.unread) });
+    }
+  };
+  const first = document.querySelector('a[href^="/channels/' + guild + '/"]');
+  let box = document.querySelector("#channels");
+  for (let el = first && first.parentElement; !box && el; el = el.parentElement) if (el.scrollHeight > el.clientHeight + 20) box = el;
+  grab();
+  if (box) {
+    box.scrollTop = 0;
+    for (let i = 0; i < 80; i++) {
+      await new Promise((r) => setTimeout(r, 140));
+      grab();
+      if (box.scrollTop + box.clientHeight >= box.scrollHeight - 4) break;
+      box.scrollTop += Math.max(200, box.clientHeight * 0.8);
+    }
+    await new Promise((r) => setTimeout(r, 140));
+    grab();
+  }
+  return { channels: [...seen.values()], title: document.title };
+})`;
+
+export interface ServerRead {
+  title: string;
+  channels: ServerChannel[];
+  read: Array<{ id: string; name: string; messages: ReadMessage[]; raw: string }>;
+}
+
+/**
+ * Open a server as the owner, list its channels, and read some of them: the ones named in
+ * `only`, or (with `unread`) the ones Discord marks unread, up to `max`. One browser page, moved
+ * from channel to channel by address; every id is digits and comes from the page or the caller's list.
+ */
+export async function readServerAsOwner(guildId: string, opts: { only?: string[]; unread?: boolean; max?: number } = {}): Promise<ServerRead> {
+  if (!/^\d{15,22}$/.test(guildId)) throw new DiscordMeError("That isn't a server address.");
+  if (!vaultUnlocked()) throw new DiscordMeError("Discord is locked: the sign-in is in BitBull's vault, which locks when BitBull restarts. The owner unlocks it from BitBull's page.");
+  if (!discordMeConnected() && !originForTests) throw new DiscordMeError("Discord isn't signed in as the owner. The owner signs in under Settings → Integrations → Discord watching.");
+  const out = "Discord has signed BitBull out. The owner signs in again under Settings → Integrations → Discord watching.";
+  const clean = (s: unknown, max: number) => (typeof s === "string" ? s.replace(/\0/g, "").slice(0, max) : "");
+  const ctx = await context(true);
+  try {
+    const page = await ctx.newPage();
+    await page.goto(`${base()}/channels/${guildId}`, { waitUntil: "domcontentloaded", timeout: 30_000 });
+    if (/\/login(\?|$)/.test(page.url())) throw new DiscordMeError(out);
+    await page.waitForSelector(`a[href^="/channels/${guildId}/"]`, { timeout: 25_000 }).catch(() => {});
+    await page.waitForTimeout(1200);
+    if (/\/login(\?|$)/.test(page.url())) throw new DiscordMeError(out);
+    const listed = (await page.evaluate(`${CHANNELS}(${JSON.stringify(guildId)})`)) as { channels: ServerChannel[]; title: string };
+    const channels = (Array.isArray(listed.channels) ? listed.channels : []).filter((c) => /^\d{15,22}$/.test(String(c.id))).slice(0, 500).map((c) => ({ id: String(c.id), name: clean(c.name, 100).replace(/\s+/g, " ") || String(c.id), unread: c.unread === true }));
+    if (!channels.length) throw new DiscordMeError("BitBull's browser opened the server but found no channels in its list. The account may not be in that server, or Discord's page may have changed.");
+    const max = Math.min(15, Math.max(1, Math.floor(opts.max ?? 8)));
+    const want = (opts.only ? channels.filter((c) => opts.only!.includes(c.id)) : opts.unread ? channels.filter((c) => c.unread) : []).slice(0, max);
+    const read: ServerRead["read"] = [];
+    for (const c of want) {
+      await page.goto(`${base()}/channels/${guildId}/${c.id}`, { waitUntil: "domcontentloaded", timeout: 30_000 });
+      await page.waitForSelector('li[id^="chat-messages-"], [data-list-id="chat-messages"]', { timeout: 20_000 }).catch(() => {});
+      await page.waitForTimeout(900);
+      const r = (await page.evaluate(EXTRACT)) as { messages: ReadMessage[]; raw: string };
+      read.push({
+        id: c.id,
+        name: c.name,
+        messages: (Array.isArray(r.messages) ? r.messages : []).slice(-60).map((m) => ({ id: /^\d{15,22}$/.test(String(m.id)) ? String(m.id) : "", when: clean(m.when, 40), who: clean(m.who, 80).replace(/\s+/g, " "), text: clean(m.text, 4000) })).filter((m) => m.id),
+        raw: clean(r.raw, 3000),
+      });
+    }
+    return { title: clean(listed.title, 200).replace(/\s+/g, " "), channels, read };
+  } catch (e) {
+    if (e instanceof DiscordMeError) throw e;
+    throw new DiscordMeError(`BitBull's browser couldn't read that server (${e instanceof Error ? e.message.split("\n")[0].slice(0, 160) : "error"}).`);
   } finally {
     await ctx.close().catch(() => {});
     later();
