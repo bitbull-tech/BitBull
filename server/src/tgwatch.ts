@@ -112,7 +112,9 @@ const realFactory: Factory = async (apiId, apiHash) => {
     transport = new HttpProxyTcpTransport({ host: p.hostname, port: Number(p.port) || 3128 });
   }
   // memory only: nothing about the account is written to disk outside the vault. No live updates: BitBull asks, it doesn't listen.
-  return new TelegramClient({ apiId, apiHash, storage: new MemoryStorage(), disableUpdates: true, logLevel: 1, ...(transport ? { transport } : {}) }) as unknown as TgClient;
+  // What the owner sees in Telegram under Settings → Devices. It says what this is, so it isn't mistaken for a stranger's
+  // session and ended (left alone, the library shows as "mtcute on Node.js", which means nothing to the owner).
+  return new TelegramClient({ apiId, apiHash, storage: new MemoryStorage(), disableUpdates: true, logLevel: 1, initConnectionOptions: { deviceModel: "BitBull (read-only watcher)", systemVersion: "Your PC", appVersion: "BitBull" }, ...(transport ? { transport } : {}) }) as unknown as TgClient;
 };
 let factory: Factory = realFactory;
 /** Tests only. */

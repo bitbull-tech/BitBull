@@ -120,7 +120,7 @@ export function TelegramAccountDialog({ state, onState, onClose }: { state: TgAc
                 <li>
                   Copy its <b>api_id</b> and <b>api_hash</b> into the boxes below. They identify BitBull to Telegram as your own app.
                 </li>
-                <li>Press Show QR code, then scan it in the Telegram app: Settings → Devices → Link Desktop Device.</li>
+                <li>Press Show QR code, then scan it in the Telegram app: Settings → Devices → Link Desktop Device. Afterwards it is listed there as “BitBull (read-only watcher)”: leave that session in place, as ending it signs BitBull out.</li>
               </ol>
               <label>
                 <span>api_id</span>
@@ -177,7 +177,7 @@ export function TelegramAccountDialog({ state, onState, onClose }: { state: TgAc
               <div className="mail-acct">
                 <div className="mail-acct-who">
                   <b>{state?.name || 'Your account'}</b>
-                  <small className="pound-ok">Signed in, read-only. BitBull shows in Telegram under Settings → Devices, where you can end it at any time.</small>
+                  <small className="pound-ok">Signed in, read-only. In Telegram it shows under Settings → Devices as “BitBull (read-only watcher)”. Ending that session there signs BitBull out.</small>
                 </div>
                 <span />
                 <button className="btn sm" disabled={!!busy} onClick={() => confirm('Remove BitBull’s Telegram sign-in and its watch list?') && void run('remove', () => api.tgAccountRemove()).then(() => (setAvail(null), setPicked(null)))}>
