@@ -101,9 +101,14 @@ export function TelegramAccountDialog({ state, onState, onClose }: { state: TgAc
           </p>
           {locked && <p className="pound-warn">The vault is locked, so the sign-in can’t be read or saved. Unlock it and this carries on.</p>}
 
+          {!connected && !active && state?.ended && (
+            <p className="pound-warn">
+              Telegram ended BitBull’s sign-in to your account on {new Date(state.ended.at).toLocaleString()} (it said: {state.ended.why}). That happens when the session is removed under Telegram → Settings → Devices, or when Telegram stops trusting a new sign-in. Sign in again below: your watch list of {state.chats.length} chat{state.chats.length === 1 ? '' : 's'} is kept, and so are the ticks in each bot.
+            </p>
+          )}
           {!connected && !active && (
             <div className="mail-form">
-              <b>Sign in once</b>
+              <b>{state?.ended ? 'Sign in again' : 'Sign in once'}</b>
               <ol className="mail-steps">
                 <li>
                   Open{' '}

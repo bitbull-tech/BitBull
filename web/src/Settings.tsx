@@ -220,14 +220,14 @@ export function Settings({
               {onOpenTelegramAccount && (
                 <section className="int-card" id="int-telegram-account">
                   <div className="int-head">
-                    <div className={`status-card mini ${tga?.connected ? (tga.vault === 'locked' || tga.chats.some((c) => c.lastError) ? 'warn' : 'ok') : ''}`}>
+                    <div className={`status-card mini ${tga?.ended ? 'warn' : tga?.connected ? (tga.vault === 'locked' || tga.chats.some((c) => c.lastError) ? 'warn' : 'ok') : ''}`}>
                       <span className="pulse" />
                     </div>
                     <div className="grow">
                       <b>Telegram watching</b>
                       <div className="muted small">
                         BitBull Bots read the Telegram groups and channels you choose, signed in as you with Telegram’s QR code. Read-only: nothing is sent, joined or marked as read. Separate from the BitBull bot you chat with.{' '}
-                        {tga ? (tga.connected ? `Signed in as ${tga.name}; ${tga.chats.length} chat${tga.chats.length === 1 ? '' : 's'} watched${tga.vault === 'locked' ? '. Paused: the vault is locked.' : '.'}` : 'Not signed in yet.') : ''}
+                        {tga ? (tga.connected ? `Signed in as ${tga.name}; ${tga.chats.length} chat${tga.chats.length === 1 ? '' : 's'} watched${tga.vault === 'locked' ? '. Paused: the vault is locked.' : '.'}` : tga.ended ? 'Telegram ended the sign-in. Sign in again; your watch list is kept.' : 'Not signed in yet.') : ''}
                       </div>
                     </div>
                     <button className="btn primary" onClick={onOpenTelegramAccount}>

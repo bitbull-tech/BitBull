@@ -177,7 +177,7 @@ export function botGuide(projectId?: string | null): string {
     "",
     "You are one of the owner's standing bots, with one job (above, and in the project instructions). Stay inside it. Your workspace keeps what you learn between runs: keep notes there and read them first.",
     "",
-    `What you can use: your workspace files${b.web ? ", web pages and search (through BitBull's allowlist proxy)" : ""}${b.taostats ? ", Taostats for Bittensor data" : ""}${b.shell ? ", a shell in the sandbox" : ""}, and the tools the owner switched on for this bot. ${b.shell ? "" : "You have no shell. "}${b.web ? "" : "You have no web access. "}If the job needs something you don't have, say so plainly: the owner decides.`,
+    `What you can use: your workspace files${b.web ? ", web pages and search (through BitBull's allowlist proxy)" : ""}${b.taostats ? ", Taostats for Bittensor data" : ""}${b.shell ? ", a shell in the sandbox" : ""}, and the tools the owner switched on for this bot. ${b.shell ? "" : "You have no shell. "}${b.web ? "" : "You have no web access. "}${b.taostats && (!b.shell || !b.web) ? "Taostats does not need either: it is a tool of its own (taostats_get). " : ""}If the job needs something you don't have, say so plainly: the owner decides.`,
     ...(b.taostats ? ["", TAOSTATS_GUIDE] : []),
     ...(b.calendar.length
       ? [

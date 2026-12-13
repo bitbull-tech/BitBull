@@ -260,13 +260,18 @@ function BotResources({
                   <div className="res-item" key={id}>
                     <div className="res-line">
                       <b>{c ? c.title : 'Removed'}</b>
-                      {c ? telegram?.vault === 'locked' ? <span className="pill warn">vault locked</span> : !telegram?.connected ? <span className="pill bad">not signed in</span> : c.lastError ? <span className="pill bad">needs attention</span> : <span className="pill ok">watching</span> : <span className="pill bad">gone</span>}
+                      {c ? telegram?.vault === 'locked' ? <span className="pill warn">vault locked</span> : !telegram?.connected ? <span className="pill bad" title={telegram?.ended ? `Telegram ended BitBull’s sign-in to your account: ${telegram.ended.why}` : 'Telegram watching is not signed in to your account'}>{telegram?.ended ? 'sign in again' : 'not signed in'}</span> : c.lastError ? <span className="pill bad">needs attention</span> : <span className="pill ok">watching</span> : <span className="pill bad">gone</span>}
                     </div>
                     <div className="res-sub">{c ? (c.kind === 'channel' ? 'Channel' : 'Group') : 'This chat is no longer watched.'}</div>
                     {c?.lastError && <div className="res-sub error">{c.lastError}</div>}
                   </div>
                 )
               })}
+              {telegram && !telegram.connected && (
+                <p className="small error">
+                  {telegram.ended ? 'Telegram ended BitBull’s sign-in to your account, so these can’t be read until you sign in again.' : 'BitBull isn’t signed in to your Telegram account, so these can’t be read.'} This is “Telegram watching”, which is separate from the BitBull bot you chat with (the Telegram card under Settings).
+                </p>
+              )}
               <p className="muted small">Reads only, through your account. It can't send, join or mark anything as read.</p>
             </>
           ) : (

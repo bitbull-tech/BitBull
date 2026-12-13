@@ -5,6 +5,8 @@ description: Use for any Taostats API call or code that calls it (Bittensor/TAO 
 
 # Taostats API (v1)
 
+**If you are a BitBull bot with the `taostats_get` tool** (also named `bitbull_taostats_get` or `mcp__bitbull__taostats_get`): use that tool for every call below. You don't need a shell, web access or the API key: you give the route and its parameters, BitBull makes the call. Having no shell is not a reason to say Taostats is unavailable. Everything below about routes, paging, sorting and RAO applies to the tool unchanged; the parts about headers, `curl` and `$TAOSTATS_API_KEY` are for agents that call the API from a shell.
+
 Source: https://taostats.io/blog/api-migration-guide.md (published 2026-10-08). The full old → new route table is in [reference.md](reference.md).
 
 ## Rules

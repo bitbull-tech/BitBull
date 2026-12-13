@@ -84,6 +84,8 @@ export interface TgAccountState {
   vault: 'locked' | 'unlocked'
   connected: boolean
   name: string
+  /** Telegram ended the sign-in: why and when */
+  ended?: { why: string; at: number } | null
   apiId: number | null
   signIn: { status: 'starting' | 'qr' | 'scanned' | 'password' | 'done' | 'failed'; url?: string; expiresAt?: number; error?: string; wrongPassword?: boolean } | null
   chats: { id: string; chatId: number; title: string; kind: string; lastOkAt?: number; lastError?: string; bots: string[] }[]

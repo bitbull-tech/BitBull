@@ -171,6 +171,51 @@ test("only groups and channels can be watched, and a bot reads only the ones tic
   assert.deepEqual([...new Set(called.map((c) => c.split(":")[0]))].sort(), ["connect", "getHistory", "importSession", "iterDialogs"], "nothing else is ever asked of Telegram");
 });
 
+test("starting a new sign-in and cancelling it leaves the working one alone", async () => {
+  const before = V.vaultValues().TELEGRAM_ACCOUNT;
+  // a sign-in that gets as far as showing its code and is then abandoned
+  T.setTgFactory(async () => ({
+    connect: async () => {},
+    importSession: async () => {},
+    exportSession: async () => "another-session",
+    getMe: async () => ({ displayName: "Tom" }),
+    signInQr: (q) => new Promise((_, reject) => q.abortSignal?.addEventListener("abort", () => reject(new Error("aborted")))),
+    iterDialogs: async function* () {},
+    getHistory: async () => [],
+  }));
+  await T.startTelegramSignIn({});
+  T.cancelTelegramSignIn();
+  assert.equal(V.vaultValues().TELEGRAM_ACCOUNT, before, "the saved session is untouched");
+  assert.equal(T.tgState().connected, true);
+  assert.equal(T.tgState().name, "Tom H");
+});
+
+test("when Telegram ends the sign-in, BitBull says why and keeps the watch list", async () => {
+  const p = projects.list().find((x) => x.name === "Telegram Ops")!;
+  T.setTgFactory(async () => ({
+    connect: async () => {},
+    importSession: async () => {},
+    exportSession: async () => SESSION,
+    getMe: async () => ({ displayName: "Tom" }),
+    signInQr: async () => ({ displayName: "x" }),
+    iterDialogs: async function* () {
+      yield* DIALOGS;
+    },
+    getHistory: async () => {
+      throw new Error("Telegram API error 401: AUTH_KEY_UNREGISTERED");
+    },
+  }));
+  await assert.rejects(T.toolRead(p.id, { chat: "SN59 Miners" }), /wouldn't give the messages/);
+  const st = T.tgState();
+  assert.equal(st.connected, false);
+  assert.match(st.ended?.why ?? "", /AUTH_KEY_UNREGISTERED/);
+  assert.equal(st.name, "Tom H", "who was signed out is still named");
+  assert.equal(st.chats.length, 1, "the watch list is kept for signing in again");
+  assert.equal(JSON.parse(V.vaultValues().TELEGRAM_ACCOUNT).session, undefined, "the dead session is forgotten");
+  assert.equal(JSON.parse(V.vaultValues().TELEGRAM_ACCOUNT).apiHash, HASH, "the app's own hash is kept, so signing in again needs only the QR code");
+  await assert.rejects(T.toolRead(p.id, { chat: "SN59 Miners" }), /isn't signed in any more/);
+});
+
 test("removing it forgets the session and the watch list", async () => {
   await T.removeTelegramAccount();
   assert.equal(T.tgState().connected, false);

@@ -64,9 +64,11 @@ interface App {
   apiId?: number;
   /** who is signed in, for the page */
   name?: string;
+  /** Telegram ended the sign-in: what it said and when, so the page can say why and not just "not signed in" */
+  ended?: { why: string; at: number };
 }
 const app = () => meta<App>(APP_KEY, {});
-export const tgConnected = () => !!app().name && !!app().apiId;
+export const tgConnected = () => !!app().name && !!app().apiId && !app().ended;
 
 export interface WatchedChat {
   id: string;
@@ -137,7 +139,7 @@ async function ready(): Promise<TgClient> {
   if (!vaultUnlocked()) throw new TgError("Telegram is locked: the sign-in is in BitBull's vault, which locks when BitBull restarts. The owner unlocks it from BitBull's page.");
   const s = secret();
   const a = app();
-  if (!a.apiId || !s.apiHash || !s.session) throw new TgError("Telegram isn't signed in. The owner signs in under Settings → Integrations → Telegram watching.");
+  if (!a.apiId || !s.apiHash || !s.session || a.ended) throw new TgError(`Telegram isn't signed in${a.ended ? " any more (Telegram ended the sign-in)" : ""}. The owner signs in under Settings → Integrations → Telegram watching.`);
   if (!client) {
     const c = await factory(a.apiId, s.apiHash);
     try {
@@ -168,9 +170,10 @@ async function gone(e: unknown) {
   if (!/AUTH_KEY_UNREGISTERED|SESSION_REVOKED|USER_DEACTIVATED|AUTH_KEY_INVALID|SESSION_EXPIRED/.test(m)) return;
   const s = secret();
   if (vaultUnlocked()) setSecret({ apiHash: s.apiHash });
-  setMeta(APP_KEY, { apiId: app().apiId });
+  // the name and the watch list stay, so the page can say who was signed out and why, and signing in again picks up where it left off
+  setMeta(APP_KEY, { ...app(), ended: { why: m.slice(0, 200), at: Date.now() } });
   await drop();
-  record({ level: "warn", source: "telegram", message: "Telegram ended BitBull's sign-in to your account (it was removed from your devices, or expired). Sign in again under Settings → Integrations → Telegram watching." });
+  record({ level: "warn", source: "telegram", message: "Telegram ended BitBull's sign-in to your account (it was removed from your devices, or expired). Sign in again under Settings → Integrations → Telegram watching. Your watch list is kept.", detail: `Telegram said: ${m.slice(0, 300)}` });
 }
 
 // ---------- signing in (the owner): QR code, then the two-step password if there is one ----------
@@ -195,8 +198,9 @@ export async function startTelegramSignIn(input: { apiId?: unknown; apiHash?: un
   await drop();
   const me: NonNullable<typeof signIn> = { status: "starting", abort: new AbortController() };
   signIn = me;
-  setMeta(APP_KEY, { apiId });
-  setSecret({ apiHash });
+  // a sign-in that is only started changes nothing that works: the saved session stays until the new one succeeds
+  setMeta(APP_KEY, { ...app(), apiId });
+  setSecret({ ...secret(), apiHash });
   const fail = (msg: string) => {
     me.status = "failed";
     me.error = msg;
@@ -282,6 +286,8 @@ export const tgState = () => ({
   vault: vaultUnlocked() ? ("unlocked" as const) : ("locked" as const),
   connected: tgConnected(),
   name: app().name ?? "",
+  /** Telegram ended the sign-in: why and when */
+  ended: app().ended ?? null,
   apiId: app().apiId ?? null,
   signIn: signIn ? { status: signIn.status, url: signIn.status === "qr" ? signIn.url : undefined, expiresAt: signIn.expiresAt, error: signIn.error, wrongPassword: signIn.wrongPassword } : null,
   chats: listChats().map((c) => ({ ...c, bots: projects.list().filter((p) => botFor(p.id)?.telegram.includes(c.id)).map((p) => p.name) })),
