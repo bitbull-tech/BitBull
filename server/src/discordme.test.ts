@@ -110,7 +110,7 @@ test("a bot reads a listed channel through that sign-in, each message once, and 
   assert.equal(`${w.guild} / #${w.name} via ${w.via}`, "Subnet 59 / #sn59-chat via you", "named from the page, so the link was proved to open");
   const p = projects.create({ name: "Discord Ops" });
   const bot = B.setBot(p.id, { discord: [w.id], web: true });
-  assert.equal(bot.web, false, "sealed");
+  assert.deepEqual([bot.web, bot.shell], [true, false], "sealed: no shell; the web stays when ticked");
   seenPaths.length = 0;
   const out = await D.toolRead(p.id, { channel: "sn59-chat", new_only: true });
   assert.match(out, /Subnet 59 \/ #sn59-chat: 3 messages since you last looked, oldest first/);

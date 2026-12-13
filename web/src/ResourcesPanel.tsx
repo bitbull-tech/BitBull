@@ -291,8 +291,16 @@ function BotResources({
         </Section>
       ) : (
       <Section title="What it can reach" action={edit}>
-        <Can on={b.web && !closed} label="Web">
-          {b.web && !closed ? 'Reads pages and searches, through the allowed addresses below.' : closed ? `Off: ${why}.` : 'Not ticked for this bot.'}
+        <Can on={b.web && !hasPrivate && !b.chief} label="Web">
+          {b.web && !hasPrivate && !b.chief
+            ? sealed
+              ? 'Reads pages and searches on the allowed addresses below. It can’t ask you to approve new sites, because it reads strangers’ messages.'
+              : 'Reads pages and searches, through the allowed addresses below.'
+            : hasPrivate
+              ? 'Off: mail and calendars are private, so a bot that reads them reaches nothing else.'
+              : b.chief
+                ? `Off: ${why}.`
+                : 'Not ticked for this bot.'}
         </Can>
         <Can on={!!b.taostats && !hasPrivate} label="Taostats">
           {b.taostats && !hasPrivate ? 'Reads Bittensor data. BitBull makes the calls; the bot never sees the key.' : hasPrivate ? 'Off: mail and calendars are private, so a bot that reads them reaches nothing else.' : 'Not ticked for this bot.'}
@@ -359,7 +367,7 @@ export function ResourcesPanel({
   // what a bot's turns are held to (bots.ts botLimits): sealed with a mailbox or calendar, and the Alpha Dog reaches nothing
   const botClosed = !!bot && ((bot.mail?.length ?? 0) > 0 || (bot.calendar?.length ?? 0) > 0 || (bot.discord?.length ?? 0) > 0 || (bot.telegram?.length ?? 0) > 0 || !!bot.chief)
   const botShell = !!bot && bot.shell && !botClosed
-  const botWeb = !!bot && bot.web && !botClosed
+  const botWeb = !!bot && bot.web && !bot.chief && (bot.mail?.length ?? 0) === 0 && (bot.calendar?.length ?? 0) === 0
   const here = bot ? 'this bot' : project ? `this project` : 'the general workspace'
   const [links, setLinks] = useState<LinkedFolder[] | null>(null)
   const [helper, setHelper] = useState<{ links: HelperLink[]; caps: string[] } | null>(null)

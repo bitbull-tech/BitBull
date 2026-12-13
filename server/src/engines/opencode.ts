@@ -485,9 +485,9 @@ export function promptTools(o: { plan?: boolean; reviewSandbox?: boolean; noDele
           ...(o.bot.mail || o.bot.chief
             ? {
                 bash: false,
-                webfetch: false,
-                websearch: false,
-                codesearch: false,
+                // the web only where bots.ts left it on (a bot that reads Discord or Telegram and nothing private, ticked by its
+                // owner); even then it can't ask for a new site: the request card would be worded by whatever it just read
+                ...(o.bot.web ? {} : { webfetch: false, websearch: false, codesearch: false }),
                 "ditto_*": false,
                 // ...except looking things up: it can recall, it can't write. Saving comes back only in a
                 // conversation where the owner typed /ditto on (dittoMode.ts); the longer key beats the wildcard.

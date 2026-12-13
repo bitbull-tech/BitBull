@@ -173,7 +173,7 @@ export function BotDialog({
     setError(null)
     try {
       // dog and web left alone on a new bot = BitBull's casting for that name
-      const meta: Partial<BotMeta> = { title: title.trim(), model: botModel, shell: shell && !hasMail, mail: boxes, calendar: cals, discord: chans, telegram: tgs, ...(hasPrivate ? { taostats: false } : taostats !== null ? { taostats } : {}), ...(dog ? { dog } : {}), ...(hasMail ? { web: false } : web !== null ? { web } : {}) }
+      const meta: Partial<BotMeta> = { title: title.trim(), model: botModel, shell: shell && !hasMail, mail: boxes, calendar: cals, discord: chans, telegram: tgs, ...(hasPrivate ? { taostats: false } : taostats !== null ? { taostats } : {}), ...(dog ? { dog } : {}), ...(hasPrivate ? { web: false } : hasMail ? { web: web === true } : web !== null ? { web } : {}) }
       if (project) {
         await api.updateProject(project.id, { name: name.trim(), description, instructions, ...(chief ? {} : { integrations: hasMail ? [] : ints, dittoSync }) })
         const r = await api.setBot(project.id, meta)
@@ -299,11 +299,11 @@ export function BotDialog({
             )}
             {hasMail && (
               <small className="pound-warn">
-                Because this bot reads {sealedBy} (ticked above), the web, a shell and connected services are switched off for it below. What it reads is written by strangers, so it is given no way to carry any of it out. {hasPrivate ? 'Taostats is off too, because mail and calendars are private.' : 'Taostats stays available: it only reads, and BitBull makes the calls.'} Untick {sealedBy} to get the rest back.
+                Because this bot reads {sealedBy} (ticked above), a shell and connected services are switched off for it below. What it reads is written by strangers, so it is given no way to run or change anything. {hasPrivate ? 'The web and Taostats are off too, because mail and calendars are private.' : 'The web and Taostats stay available if you tick them: both only read. With the web, it can open sites already on BitBull’s allowlist but can’t ask you to approve new ones.'} Untick {sealedBy} to get the rest back.
               </small>
             )}
-            <label className={`int-row ${hasMail ? 'off' : ''}`}>
-              <input type="checkbox" disabled={hasMail} checked={!hasMail && (web ?? false)} onChange={(e) => setWeb(e.target.checked)} />
+            <label className={`int-row ${hasPrivate ? 'off' : ''}`}>
+              <input type="checkbox" disabled={hasPrivate} checked={!hasPrivate && (web ?? false)} onChange={(e) => setWeb(e.target.checked)} />
               <div>
                 <b>The web</b>
                 <small>Read pages and search, through BitBull’s allowlist. A site that isn’t on it still needs your approval; wallets, brokers and banks never get it.{web === null ? ' Left alone, BitBull decides from the bot’s name: on for research jobs, off for the rest.' : ''}</small>
