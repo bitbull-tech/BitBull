@@ -13,7 +13,7 @@
  * without a shell, integrations and web addresses when it is sealed) are left out.
  */
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { api, type FileEntry, type DiscordState, type TgAccountState, type LinkedFolder, type MailState, type Model, type NetworkState, type Project, type RepoInfo } from './api'
+import { api, type Session, type FileEntry, type DiscordState, type TgAccountState, type LinkedFolder, type MailState, type Model, type NetworkState, type Project, type RepoInfo } from './api'
 import { dogOf } from './Bots'
 import { IconBranch, IconCheck, IconChevronRight, IconFile, IconFolder, IconLock, IconPlus, IconRefresh, IconX } from './icons'
 import { grantFolder, grantFor, helperStatus, isMac, linkFolderFor, linkProgress, onThisPc, refreshFolder, revokeFolder, type HelperLink } from './linkHelper'
@@ -340,7 +340,20 @@ export function ResourcesPanel({
   onOpenMail,
   onOpenBot,
   onOpenChat,
+  runs = [],
+  activeSessionId = null,
+  onOpenRun,
+  onBackToChat,
+  onFresh,
 }: {
+  /** for a bot: the chats BitBull started by itself (scheduled runs, jobs from the Alpha Dog, Ditto syncs, Telegram) */
+  runs?: Session[]
+  activeSessionId?: string | null
+  onOpenRun?: (id: string) => void
+  /** back to the bot's one conversation, when a run is being looked at */
+  onBackToChat?: () => void
+  /** put the conversation away and start an empty one */
+  onFresh?: () => void
   /** for a bot: its mailboxes and calendars, and what is waiting for the owner */
   mail?: MailState | null
   discord?: DiscordState | null
@@ -462,6 +475,38 @@ export function ResourcesPanel({
       </div>
 
       {bot && project && <BotResources project={project} mail={mail} discord={discord} onOpenDiscord={onOpenDiscord ?? (() => {})} telegram={telegram} onOpenTelegram={onOpenTelegram ?? (() => {})} bots={bots} models={models} onOpenMail={onOpenMail ?? (() => {})} onOpenBot={onOpenBot ?? (() => {})} onOpenChat={onOpenChat ?? (() => {})} />}
+
+      {bot && (
+        <Section title="Conversation">
+          {runs.some((r) => r.id === activeSessionId) ? (
+            <>
+              <p className="muted small">You are looking at a run BitBull started by itself, not your conversation with {project?.name}.</p>
+              <button className="btn sm res-add" onClick={onBackToChat}>
+                Back to the conversation
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="muted small">One ongoing conversation with {project?.name}: it carries on where it left off, here and after a restart.</p>
+              <button className="link small res-add" onClick={onFresh} title="The current conversation moves to the Archive. Files, schedules and memory stay.">
+                Start it afresh
+              </button>
+            </>
+          )}
+          {runs.length > 0 && (
+            <>
+              <span className="muted small">Runs BitBull started (schedules, jobs from the Alpha Dog, Telegram):</span>
+              {runs.slice(0, 8).map((r) => (
+                <button type="button" key={r.id} className={`res-run ${r.id === activeSessionId ? 'on' : ''}`} onClick={() => onOpenRun?.(r.id)} title={`Open this run: ${r.title}`}>
+                  <span className="res-run-title">{r.title}</span>
+                  <span className="res-sub">{new Date(r.updated_at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
+                </button>
+              ))}
+              {runs.length > 8 && <p className="muted small">and {runs.length - 8} older</p>}
+            </>
+          )}
+        </Section>
+      )}
 
       <Section title="Linked folders" count={mine.length}>
         {links === null ? (

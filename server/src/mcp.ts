@@ -312,6 +312,48 @@ function build(sessionHint: string | undefined) {
     async (q) => discordTool((d, p) => d.toolRead(p, q)),
   );
 
+  // ---------- schedules, set from a chat for that chat's own project (scheduleTools.ts) ----------
+  const schedTool = async (run: (t: typeof import("./scheduleTools.js"), sid: string | undefined) => string) => {
+    const t = await import("./scheduleTools.js");
+    const live = runningSessions();
+    // which chat is asking: the engine's hint, else the only chat running
+    const sid = sessionHint && sessions.get(sessionHint) ? sessionHint : live.length === 1 ? live[0] : undefined;
+    try {
+      return say(run(t, sid));
+    } catch (e) {
+      if (e instanceof t.ScheduleToolError) return say(e.message);
+      console.warn("[schedules]", e instanceof Error ? e.message : e);
+      return say("The schedule couldn't be changed inside BitBull. Tell the owner; the Activity log has the detail.");
+    }
+  };
+  server.registerTool("schedules_list", { title: "This project's schedules", description: "List the schedules of this chat's own project: id, name, when, on or paused, last run.", inputSchema: {} }, async () => schedTool((t, sid) => t.toolList(sid)));
+  server.registerTool(
+    "schedules_set",
+    {
+      title: "Create or change a schedule",
+      description:
+        "Create a schedule for this chat's own project, or change one of its schedules by id (its time, its prompt, pause or resume it, where results go). Use it when the owner asks for something to happen on a timetable. " +
+        'Say when with time ("07:30", 24-hour) and optionally days, or with every_minutes (15 or more). Times are in the owner\'s time zone unless timezone is given. Only when the owner asked in this conversation.',
+      inputSchema: {
+        id: z.string().optional().describe("To change an existing schedule: its id from schedules_list. Leave out to create one"),
+        name: z.string().optional().describe("Short name, e.g. Sunday trade review"),
+        prompt: z.string().optional().describe("What each run should do, written to make sense with nobody there to ask"),
+        time: z.string().optional().describe('Time of day, 24-hour "HH:MM"'),
+        days: z.array(z.string()).optional().describe("Which days: sun mon tue wed thu fri sat. Default every day"),
+        timezone: z.string().optional().describe("e.g. Europe/London. Default: the owner's"),
+        every_minutes: z.number().optional().describe("Instead of a time: run every N minutes, 15 or more"),
+        enabled: z.boolean().optional().describe("false to pause, true to resume. New schedules are on unless false"),
+        send_to_telegram: z.boolean().optional().describe("Also send each run's result to the owner's Telegram"),
+      },
+    },
+    async (q) => schedTool((t, sid) => t.toolSet(sid, q)),
+  );
+  server.registerTool(
+    "schedules_delete",
+    { title: "Remove a schedule", description: "Remove one of this project's schedules by id, when the owner asks. Its chat with past runs is kept. To stop one for now, pause it with schedules_set instead.", inputSchema: { id: z.string().describe("The schedule's id from schedules_list") } },
+    async ({ id }) => schedTool((t, sid) => t.toolDelete(sid, id)),
+  );
+
   // ---------- Telegram chats, read through the owner's own account (tgwatch.ts): read-only ----------
   const tgTool = async (run: (t: typeof import("./tgwatch.js"), projectId: string | null | undefined) => Promise<string> | string) => {
     const t = await import("./tgwatch.js");

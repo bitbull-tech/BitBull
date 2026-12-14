@@ -668,6 +668,27 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
   }, [sessions, projects, filter, hits])
 
   const liveProjects = projects.filter((p) => !p.archived_at)
+  // A bot has ONE conversation with you. The other chats in its project are ones BitBull started by itself: a scheduled
+  // run, a job the Alpha Dog handed it, a Ditto sync, the Telegram line. They are records, listed in the Resources panel.
+  const isRun = (s: Session) => /^(⏰ |Ditto sync · |Alpha Dog → )/.test(s.title) || s.title === 'Telegram'
+  const botChat = (p: Project) => (byProject.get(p.id) ?? []).filter((s) => !s.archived_at && !isRun(s)).sort((a, b) => b.updated_at - a.updated_at)[0]
+  const botRuns = (p: Project) => (byProject.get(p.id) ?? []).filter((s) => !s.archived_at && isRun(s)).sort((a, b) => b.updated_at - a.updated_at)
+  /** Go to a bot: its conversation, wherever it had got to (or an empty one, the first time). */
+  const openBot = (p: Project) => {
+    const s = botChat(p)
+    if (s) {
+      if (activeId !== s.id) openSession(s)
+      setNavOpen(false)
+    } else newChat(p.id)
+  }
+  /** Put a bot's conversation away and start an empty one: its files, schedules and memory are untouched. */
+  const freshBotChat = async (p: Project) => {
+    // every chat of its own goes, so an older one doesn't come back in its place (a bot made before this had several)
+    const mine = (byProject.get(p.id) ?? []).filter((s) => !s.archived_at && !isRun(s))
+    if (mine.length && !confirm(`Start ${p.name}'s conversation afresh? The current one moves to the Archive; its files, schedules and memory stay.`)) return
+    for (const s of mine) await archiveChat(s.id, true)
+    newChat(p.id)
+  }
   // the Alpha Dog first, then by name
   const botProjects = liveProjects.filter((p) => p.bot).sort((a, b) => Number(!!b.bot?.chief) - Number(!!a.bot?.chief))
   const plainProjects = liveProjects.filter((p) => !p.bot)
@@ -683,7 +704,7 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
       // already there shows the whole roster.
       const alpha = liveProjects.find((p) => p.bot?.chief)
       if (m === mode) newChat(null)
-      else if (!currentProject?.bot) newChat(alpha?.id ?? null)
+      else if (!currentProject?.bot) alpha ? openBot(alpha) : newChat(null)
     } else if (m !== mode && currentProject?.bot) newChat(null) // leave a bot's chat when going back to BitBull
   }
   /** Settings for a project: a bot's are its own dialog. */
@@ -695,6 +716,42 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
   const resolved = theme === 'system' ? (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme
 
   /** A project and its chats, in Projects or (archived) in the Archive section. */
+  /** A bot in the sidebar: one row, one conversation. No list of chats to manage. */
+  const botRow = (p: Project) => {
+    if (f && !p.name.toLowerCase().includes(f)) return null
+    const s = botChat(p)
+    const here = currentProjectId === p.id
+    return (
+      <div key={p.id} className="project">
+        <div
+          className={`project-row bot-only ${here ? 'current' : ''}`}
+          onClick={() => openBot(p)}
+          onContextMenu={(e) => {
+            e.preventDefault()
+            setCtx({ p, x: Math.min(e.clientX, window.innerWidth - 220), y: Math.min(e.clientY, window.innerHeight - 200) })
+          }}
+          title={s ? `${p.name}: carry on the conversation` : `${p.name}: start the conversation`}
+        >
+          <img className="bot-row-dog" src={dogOf(p.bot?.dog).head} width={22} height={22} alt="" draggable={false} />
+          <span className="title">{p.name}</span>
+          {p.bot?.chief && <span className="alpha-tag" title="The Alpha Dog: your first contact, here and on Telegram. It hands jobs to the other bots.">Alpha</span>}
+          <span className="session-actions">
+            <button
+              className="icon-btn sm"
+              title="Bot settings"
+              onClick={(e) => {
+                e.stopPropagation()
+                openSettings(p)
+              }}
+            >
+              <IconSettings size={13} />
+            </button>
+          </span>
+        </div>
+      </div>
+    )
+  }
+
   const projectBlock = (p: Project) => {
     const archived = !!p.archived_at
     const list = (byProject.get(p.id) ?? []).filter((s) => matches(s) && (archived || !s.archived_at))
@@ -918,7 +975,7 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
                   <IconPlus size={14} />
                 </button>
               </div>
-              {botProjects.map(projectBlock)}
+              {botProjects.map(botRow)}
               {!botProjects.length && (
                 <button className="empty-project" onClick={() => setBotImport(true)}>
                   <IconPlus size={13} /> Import your bots from Grok Bot, or make a new one
@@ -1159,7 +1216,7 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
         </header>
         <div className="chat-row">
           {mode === 'bots' && !active && !currentProject?.bot && (
-            <BotsHome bots={botProjects} onOpen={(p) => newChat(p.id)} onNew={() => setBotDialog('new')} onImport={() => setBotImport(true)} onEdit={(p) => setBotDialog(p)} onMail={() => setMailOpen(true)} drafts={draftsWaiting} />
+            <BotsHome bots={botProjects} onOpen={openBot} onNew={() => setBotDialog('new')} onImport={() => setBotImport(true)} onEdit={(p) => setBotDialog(p)} onMail={() => setMailOpen(true)} drafts={draftsWaiting} />
           )}
           <Chat
             key={viewKey}
@@ -1196,7 +1253,12 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
               models={models}
               onOpenMail={() => setMailOpen(true)}
               onOpenBot={(p) => setBotDialog(p)}
-              onOpenChat={(p) => newChat(p.id)}
+              onOpenChat={openBot}
+              runs={currentProject?.bot ? botRuns(currentProject) : []}
+              activeSessionId={activeId}
+              onOpenRun={(id) => void openById(id)}
+              onBackToChat={currentProject?.bot ? () => openBot(currentProject) : undefined}
+              onFresh={currentProject?.bot ? () => void freshBotChat(currentProject) : undefined}
             />
           ) : (
             // folded away: a slim tab in the right margin, under the top row
@@ -1335,9 +1397,15 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
       )}
       {ctx && (
         <div className="ctx-menu" style={{ left: ctx.x, top: ctx.y }} role="menu" onMouseDown={(e) => e.stopPropagation()}>
-          <button onClick={() => (setCtx(null), newChat(ctx.p.id))}>
-            <IconPlus size={14} /> New chat in {ctx.p.name}
-          </button>
+          {ctx.p.bot ? (
+            <button onClick={() => (setCtx(null), void freshBotChat(ctx.p))}>
+              <IconPlus size={14} /> Start its conversation afresh
+            </button>
+          ) : (
+            <button onClick={() => (setCtx(null), newChat(ctx.p.id))}>
+              <IconPlus size={14} /> New chat in {ctx.p.name}
+            </button>
+          )}
           <button onClick={() => (setCtx(null), setPoundFor({ project: ctx.p }))}>
             <img className="ctx-dog" src={POUND_ROLES[0].head} width={14} height={14} alt="" draggable={false} /> BitBull Pound
           </button>
