@@ -3,6 +3,7 @@ import { poundGuide, setPoundDeps } from "./pound.js";
 import { botGuide, botLimits } from "./bots.js";
 import { dittoGuarded, dittoNote, dittoWriteOn } from "./dittoMode.js";
 import { teamGuide } from "./botTeam.js";
+import { capsNotice } from "./capsNotice.js";
 import { withheldEnv } from "./projectGates.js";
 import { config, shellAllowed, type EngineId } from "./config.js";
 import { messages, projects, sessions, workspaceFor, type ProjectRow, type SessionRow } from "./db.js";
@@ -188,6 +189,8 @@ export async function* runTurn(
     detail: prompt + attachNote,
   });
   const started = Date.now();
+  // nothing on a conversation's first turn (the owner's message is already stored by now, so "earlier" is all but that one)
+  const changed = capsNotice(session.project_id, session.id);
 
   let text = "";
   let usage: Usage | undefined;
@@ -202,7 +205,8 @@ export async function* runTurn(
     for await (const ev of engine.run({
       engineSessionId,
       model,
-      prompt: restore + prompt + attachNote,
+      // said once when this conversation's abilities changed under it (an update, a setting): capsNotice.ts
+      prompt: restore + changed + prompt + attachNote,
       systemPrompt: systemPrompt(project, session.engine, session.id),
       signal: ctrl.signal,
       cwd,
