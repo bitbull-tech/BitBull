@@ -55,6 +55,7 @@ export function abilities(projectId: string | null | undefined, sessionId: strin
   if (b.discord.length) out.push(`Discord: ${b.discord.length} channel${b.discord.length === 1 ? "" : "s"} or server${b.discord.length === 1 ? "" : "s"}, read-only (discord_channels, discord_read).`);
   if (b.telegram.length) out.push(`Telegram: ${b.telegram.length} chat${b.telegram.length === 1 ? "" : "s"}, read-only (telegram_chats, telegram_read).`);
   out.push(b.taostats && !priv && !b.chief ? "Taostats: ON (taostats_get). It needs no shell and no web." : "Taostats: off.");
+  if (b.everyframe && !priv && !b.chief) out.push("EveryFrame Studio: ON (everyframe_tools, everyframe_call, everyframe_requests). Lookups run; generating waits for the owner's yes.");
   out.push(b.web && !priv && !b.chief ? `The web: ON, for sites already allowed${sealed ? " (you can't ask for new ones)" : ""}.` : "The web: off.");
   out.push(b.shell && !sealed && !b.chief ? "A shell: ON." : "A shell: off.");
   out.push(dittoGuarded(projectId) ? (dittoWriteOn(sessionId) ? "Ditto memory: search and recall, and saving is ON in this conversation." : "Ditto memory: search and recall only (the owner can type /ditto on to allow saving here).") : "Ditto memory: search and save.");

@@ -38,6 +38,8 @@ export const VAULT_KEYS = new Set([
   "DISCORD_SESSION",
   // Telegram signed in as the owner (tgwatch.ts): the app hash and the session
   "TELEGRAM_ACCOUNT",
+  // EveryFrame Studio (everyframe.ts): the OAuth sign-in to its hosted MCP server
+  "EVERYFRAME_OAUTH",
   // mailbox passwords for bots, as one JSON map (mail.ts): the vault is the only place they are kept
   "MAIL_PASSWORDS",
   "LEADPOET_OAUTH",

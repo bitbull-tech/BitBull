@@ -60,6 +60,7 @@ import { botFor, botModel, castFor, dogsTaken, DOGS, isBot, setBot, unsetBot } f
 import { createImported, EXPORT_PROMPT, parseExport } from "./botImport.js";
 import { ensureChief } from "./botTeam.js";
 import { dittoCommand, dittoGuarded, setDittoWrite } from "./dittoMode.js";
+import { EveryframeError, decideEveryframe, disconnectEveryframe, everyframeState, finishEveryframe, startEveryframe } from "./everyframe.js";
 import { DiscordError, addOwnerChannel, addOwnerServer, discordAvailable, discordState, dropOwnerChannels, removeDiscord, removeOwnerChannel, setDiscordToken, setWatched } from "./discord.js";
 import { DiscordMeError, cancelDiscordSignIn, discordSignInInput, discordSignInView, removeDiscordMe, startDiscordSignIn } from "./discordme.js";
 import { TgError, cancelTelegramSignIn, removeTelegramAccount, setWatchedChats, startTelegramSignIn, telegramPassword, tgAvailable, tgHostOpen, tgState } from "./tgwatch.js";
@@ -834,7 +835,7 @@ app.post("/api/projects/:id/ditto-sync", async (c) => {
 /** Deletes the project record only: its chats become unfiled and its workspace folder stays on disk. */
 // ---------- bots (bots.ts): a project with a job, a dog and limits ----------
 // (chief is never set from here: the Alpha Dog is made by BitBull, and setBot keeps the flag it has)
-const BotSchema = z.object({ title: z.string().max(80).optional(), dog: z.enum(DOGS).optional(), shell: z.boolean().optional(), web: z.boolean().optional(), mail: z.array(z.string().max(40)).max(12).optional(), calendar: z.array(z.string().max(40)).max(12).optional(), discord: z.array(z.string().max(40)).max(40).optional(), telegram: z.array(z.string().max(40)).max(40).optional(), model: z.string().max(160).optional(), taostats: z.boolean().optional() });
+const BotSchema = z.object({ title: z.string().max(80).optional(), dog: z.enum(DOGS).optional(), shell: z.boolean().optional(), web: z.boolean().optional(), mail: z.array(z.string().max(40)).max(12).optional(), calendar: z.array(z.string().max(40)).max(12).optional(), everyframe: z.boolean().optional(), discord: z.array(z.string().max(40)).max(40).optional(), telegram: z.array(z.string().max(40)).max(40).optional(), model: z.string().max(160).optional(), taostats: z.boolean().optional() });
 
 app.post("/api/bots", async (c) => {
   const raw = await c.req.json();
@@ -946,6 +947,43 @@ app.post("/api/discord/me/channels", async (c) => {
 app.delete("/api/discord/me/channels/:id", (c) => {
   removeOwnerChannel(c.req.param("id"));
   return c.json(discordState());
+});
+
+// ---------- EveryFrame Studio (everyframe.ts): the owner approves BitBull at EveryFrame, and approves each request that spends ----------
+const efFail = (c: Context, e: unknown) => {
+  if (e instanceof EveryframeError) return c.json({ error: e.message }, 400);
+  throw e;
+};
+app.get("/api/everyframe", (c) => c.json(everyframeState()));
+app.post("/api/everyframe/connect", async (c) => {
+  const body = z.object({ origin: z.string().max(300) }).parse(await c.req.json());
+  try {
+    return c.json({ ...(await startEveryframe(body.origin)), state: everyframeState() }, 201);
+  } catch (e) {
+    return efFail(c, e);
+  }
+});
+app.post("/api/everyframe/finish", async (c) => {
+  const body = z.object({ state: z.string().max(200), code: z.string().max(4000) }).parse(await c.req.json());
+  try {
+    await finishEveryframe(body.state, body.code);
+    return c.json(everyframeState());
+  } catch (e) {
+    return efFail(c, e);
+  }
+});
+app.delete("/api/everyframe", async (c) => {
+  await disconnectEveryframe();
+  return c.json(everyframeState());
+});
+app.post("/api/everyframe/requests/:id", async (c) => {
+  const body = z.object({ action: z.enum(["approve", "decline"]) }).parse(await c.req.json());
+  try {
+    await decideEveryframe(c.req.param("id"), body.action);
+    return c.json(everyframeState());
+  } catch (e) {
+    return efFail(c, e);
+  }
 });
 
 // ---------- Telegram signed in as the owner (tgwatch.ts): QR sign-in, the chats they tick, read-only ----------

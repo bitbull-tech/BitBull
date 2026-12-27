@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, type AppConfig, type IntegrationInfo, type IntegrationStatus, type SettingGroup, type SettingRow, type LeadpoetState, type Status, type TelegramState , type DiscordState, type TgAccountState, type MailState } from './api'
+import { api, type AppConfig, type IntegrationInfo, type IntegrationStatus, type SettingGroup, type SettingRow, type LeadpoetState, type Status, type TelegramState , type DiscordState, type EveryframeState, type TgAccountState, type MailState } from './api'
 import { IconCheck, IconLogout, IconMonitor, IconMoon, IconRefresh, IconSun, IconX } from './icons'
 import type { ThemePref } from './theme'
 import { applyBrand, DEFAULT_SCHEME, getBrand, PRESETS, type Scheme, type SchemePart } from './brand'
@@ -27,7 +27,10 @@ export function Settings({
   onOpenMail,
   onOpenDiscord,
   onOpenTelegramAccount,
+  onOpenEveryframe,
 }: {
+  /** EveryFrame Studio (SN117) has its own window: connect, and approve what bots ask to run */
+  onOpenEveryframe?: () => void
   /** Telegram watching (signed in as the owner) has its own window */
   onOpenTelegramAccount?: () => void
   /** Discord watching has its own window too */
@@ -45,7 +48,9 @@ export function Settings({
   const [mailboxes, setMailboxes] = useState<MailState | null>(null)
   const [dc, setDc] = useState<DiscordState | null>(null)
   const [tga, setTga] = useState<TgAccountState | null>(null)
+  const [efs, setEfs] = useState<EveryframeState | null>(null)
   useEffect(() => {
+    if (tab === 'integrations') void api.everyframe().then(setEfs).catch(() => {})
     if (tab === 'integrations') void api.tgAccount().then(setTga).catch(() => {})
     if (tab === 'integrations') void api.discord().then(setDc).catch(() => {})
     if (tab === 'integrations') void api.mail().then(setMailboxes).catch(() => {})
@@ -213,6 +218,25 @@ export function Settings({
                     </div>
                     <button className="btn primary" onClick={onOpenDiscord}>
                       {dc?.connected || dc?.me?.connected ? 'Manage channels' : 'Set up Discord'}
+                    </button>
+                  </div>
+                </section>
+              )}
+              {onOpenEveryframe && (
+                <section className="int-card" id="int-everyframe">
+                  <div className="int-head">
+                    <div className={`status-card mini ${efs?.connected ? (efs.vault === 'locked' || efs.requests.some((r) => r.status === 'pending') ? 'warn' : 'ok') : ''}`}>
+                      <span className="pulse" />
+                    </div>
+                    <div className="grow">
+                      <b>EveryFrame Studio (SN117)</b>
+                      <div className="muted small">
+                        AI video, image and speech generation on Bittensor subnet 117, paid from your Studio credits. Bots look things up and get prices; anything that generates, uploads or changes waits for your yes.{' '}
+                        {efs ? (efs.connected ? `Connected, ${efs.tools} tools${efs.requests.filter((r) => r.status === 'pending').length ? `; ${efs.requests.filter((r) => r.status === 'pending').length} waiting for you` : ''}.` : 'Not connected yet.') : ''}
+                      </div>
+                    </div>
+                    <button className="btn primary" onClick={onOpenEveryframe}>
+                      {efs?.connected ? (efs.requests.some((r) => r.status === 'pending') ? 'Review requests' : 'Manage') : 'Connect EveryFrame'}
                     </button>
                   </div>
                 </section>

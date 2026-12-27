@@ -13,7 +13,7 @@
  * without a shell, integrations and web addresses when it is sealed) are left out.
  */
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { api, type Session, type FileEntry, type DiscordState, type TgAccountState, type LinkedFolder, type MailState, type Model, type NetworkState, type Project, type RepoInfo } from './api'
+import { api, type Session, type FileEntry, type DiscordState, type EveryframeState, type TgAccountState, type LinkedFolder, type MailState, type Model, type NetworkState, type Project, type RepoInfo } from './api'
 import { dogOf } from './Bots'
 import { IconBranch, IconCheck, IconChevronRight, IconFile, IconFolder, IconLock, IconPlus, IconRefresh, IconX } from './icons'
 import { grantFolder, grantFor, helperStatus, isMac, linkFolderFor, linkProgress, onThisPc, refreshFolder, revokeFolder, type HelperLink } from './linkHelper'
@@ -72,6 +72,8 @@ function BotResources({
   discord,
   telegram,
   onOpenTelegram,
+  everyframe,
+  onOpenEveryframe,
   bots,
   models,
   onOpenMail,
@@ -85,6 +87,8 @@ function BotResources({
   onOpenDiscord: () => void
   telegram: TgAccountState | null
   onOpenTelegram: () => void
+  everyframe: EveryframeState | null
+  onOpenEveryframe: () => void
   bots: Project[]
   models: Model[]
   onOpenMail: () => void
@@ -305,6 +309,36 @@ function BotResources({
         <Can on={!!b.taostats && !hasPrivate} label="Taostats">
           {b.taostats && !hasPrivate ? 'Reads Bittensor data. BitBull makes the calls; the bot never sees the key.' : hasPrivate ? 'Off: mail and calendars are private, so a bot that reads them reaches nothing else.' : 'Not ticked for this bot.'}
         </Can>
+        {(b.everyframe || everyframe?.connected) && (
+          <Can on={!!b.everyframe && !hasPrivate && !!everyframe?.connected} label="EveryFrame Studio">
+            {b.everyframe && !hasPrivate ? (
+              everyframe?.connected ? (
+                <>
+                  Looks things up and gets prices; generating waits for your yes.{' '}
+                  {(() => {
+                    const n = everyframe.requests.filter((r) => r.status === 'pending' && r.bot === project.name).length
+                    return (
+                      <button type="button" className="link small" onClick={onOpenEveryframe}>
+                        {n ? `${n} waiting for you` : 'Requests'}
+                      </button>
+                    )
+                  })()}
+                </>
+              ) : (
+                <>
+                  Ticked, but EveryFrame isn’t connected.{' '}
+                  <button type="button" className="link small" onClick={onOpenEveryframe}>
+                    Connect
+                  </button>
+                </>
+              )
+            ) : hasPrivate ? (
+              'Off: mail and calendars are private, so a bot that reads them reaches nothing else.'
+            ) : (
+              'Not ticked for this bot.'
+            )}
+          </Can>
+        )}
         <Can on={b.shell && !closed} label="Commands">
           {b.shell && !closed ? 'Runs commands in the sandbox.' : closed ? `Off: ${why}.` : 'No shell: it reads and writes its own files only.'}
         </Can>
@@ -335,6 +369,8 @@ export function ResourcesPanel({
   onOpenDiscord,
   telegram = null,
   onOpenTelegram,
+  everyframe = null,
+  onOpenEveryframe,
   bots = [],
   models = [],
   onOpenMail,
@@ -360,6 +396,8 @@ export function ResourcesPanel({
   onOpenDiscord?: () => void
   telegram?: TgAccountState | null
   onOpenTelegram?: () => void
+  everyframe?: EveryframeState | null
+  onOpenEveryframe?: () => void
   /** every bot, for the Alpha Dog's team */
   bots?: Project[]
   models?: Model[]
@@ -474,7 +512,7 @@ export function ResourcesPanel({
         </button>
       </div>
 
-      {bot && project && <BotResources project={project} mail={mail} discord={discord} onOpenDiscord={onOpenDiscord ?? (() => {})} telegram={telegram} onOpenTelegram={onOpenTelegram ?? (() => {})} bots={bots} models={models} onOpenMail={onOpenMail ?? (() => {})} onOpenBot={onOpenBot ?? (() => {})} onOpenChat={onOpenChat ?? (() => {})} />}
+      {bot && project && <BotResources project={project} mail={mail} discord={discord} onOpenDiscord={onOpenDiscord ?? (() => {})} telegram={telegram} onOpenTelegram={onOpenTelegram ?? (() => {})} everyframe={everyframe} onOpenEveryframe={onOpenEveryframe ?? (() => {})} bots={bots} models={models} onOpenMail={onOpenMail ?? (() => {})} onOpenBot={onOpenBot ?? (() => {})} onOpenChat={onOpenChat ?? (() => {})} />}
 
       {bot && (
         <Section title="Conversation">

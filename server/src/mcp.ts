@@ -312,6 +312,37 @@ function build(sessionHint: string | undefined) {
     async (q) => discordTool((d, p) => d.toolRead(p, q)),
   );
 
+  // ---------- EveryFrame Studio (everyframe.ts): lookups run, anything that spends or changes waits for the owner ----------
+  const efTool = async (run: (e: typeof import("./everyframe.js"), projectId: string | null | undefined, sid: string | undefined) => Promise<string> | string) => {
+    const e = await import("./everyframe.js");
+    const live = runningSessions();
+    const sid = sessionHint && sessions.get(sessionHint) ? sessionHint : live.length === 1 ? live[0] : undefined;
+    if (!sid) return say("BitBull can't tell which chat is asking, so it won't call EveryFrame. Try again in a moment.");
+    try {
+      return say(await run(e, sessions.get(sid)?.project_id, sid));
+    } catch (err) {
+      if (err instanceof e.EveryframeError) return say(err.message);
+      console.warn("[everyframe]", err instanceof Error ? err.message : err);
+      return say("The EveryFrame call failed inside BitBull. Tell the owner; the Activity log has the detail.");
+    }
+  };
+  server.registerTool("everyframe_tools", { title: "What EveryFrame Studio offers", description: "List EveryFrame Studio's tools (AI video, image and speech generation on Bittensor SN117) with their arguments, and which ones run straight away and which wait for the owner.", inputSchema: {} }, async () => efTool((e, p) => e.toolTools(p)));
+  server.registerTool(
+    "everyframe_call",
+    {
+      title: "Call an EveryFrame Studio tool",
+      description:
+        "Call one of EveryFrame's tools by name with its arguments (see everyframe_tools). A lookup (list, get, quote, status, download) runs and returns its answer. Anything that generates, uploads or changes is not run: it is held for the owner, who approves it in BitBull. Give a one-line reason, with the quoted price when it spends credits.",
+      inputSchema: {
+        tool: z.string().describe("The EveryFrame tool's name, exactly as everyframe_tools lists it"),
+        arguments: z.record(z.string(), z.unknown()).optional().describe("The tool's arguments"),
+        why: z.string().optional().describe("For a call that needs the owner's yes: one line on what it is for and what it costs"),
+      },
+    },
+    async (q) => efTool((e, p, sid) => e.toolCall(p, sid, q)),
+  );
+  server.registerTool("everyframe_requests", { title: "Your EveryFrame requests", description: "The EveryFrame calls this chat asked the owner to approve: waiting, declined, failed, or done with EveryFrame's answer.", inputSchema: {} }, async () => efTool((e, p) => e.toolRequests(p)));
+
   // ---------- schedules, set from a chat for that chat's own project (scheduleTools.ts) ----------
   const schedTool = async (run: (t: typeof import("./scheduleTools.js"), sid: string | undefined) => string) => {
     const t = await import("./scheduleTools.js");

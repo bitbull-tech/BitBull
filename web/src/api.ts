@@ -52,6 +52,8 @@ export interface BotMeta {
   discord?: string[]
   /** Telegram groups and channels it may read through the owner's account; sealed the same way */
   telegram?: string[]
+  /** may use EveryFrame Studio through BitBull: lookups run, anything that spends waits for the owner */
+  everyframe?: boolean
   /** may read Bittensor data from Taostats through BitBull */
   taostats?: boolean
   /** the model this bot runs on ('' = BitBull's default) */
@@ -78,6 +80,26 @@ export interface DiscordView {
   width: number
   height: number
   state: DiscordState
+}
+/** EveryFrame Studio through its MCP server (server/src/everyframe.ts). Never a token. */
+export interface EfRequest {
+  id: string
+  bot: string
+  tool: string
+  args: Record<string, unknown>
+  why: string
+  status: 'pending' | 'done' | 'failed' | 'declined'
+  result?: string
+  createdAt: number
+}
+export interface EveryframeState {
+  vault: 'locked' | 'unlocked'
+  connected: boolean
+  connectedAt: number | null
+  tools: number
+  lastError: string | null
+  requests: EfRequest[]
+  bots: string[]
 }
 /** Telegram signed in as the owner (server/src/tgwatch.ts). Never the hash, the session or a password. */
 export interface TgAccountState {
@@ -879,6 +901,11 @@ export const api = {
   discordChannels: (channels: string[]) => req<DiscordState>('/api/discord/channels', { method: 'PUT', body: JSON.stringify({ channels }) }),
   /** /ditto in a conversation: whether a guarded bot's chat may save to Ditto (server/src/dittoMode.ts) */
   sessionDitto: (id: string, cmd: 'on' | 'off' | 'status') => req<{ on: boolean; guarded: boolean; text: string }>(`/api/sessions/${id}/ditto`, { method: 'POST', body: JSON.stringify({ cmd }) }),
+  everyframe: () => req<EveryframeState>('/api/everyframe'),
+  everyframeConnect: () => req<{ url: string; state: EveryframeState }>('/api/everyframe/connect', { method: 'POST', body: JSON.stringify({ origin: window.location.origin }) }),
+  everyframeFinish: (state: string, code: string) => req<EveryframeState>('/api/everyframe/finish', { method: 'POST', body: JSON.stringify({ state, code }) }),
+  everyframeDisconnect: () => req<EveryframeState>('/api/everyframe', { method: 'DELETE' }),
+  everyframeDecide: (id: string, action: 'approve' | 'decline') => req<EveryframeState>(`/api/everyframe/requests/${id}`, { method: 'POST', body: JSON.stringify({ action }) }),
   discordMeStart: () => req<{ ok: boolean }>('/api/discord/me/start', { method: 'POST' }),
   discordMeView: () => req<DiscordView>('/api/discord/me/view'),
   discordMeInput: (v: { click?: { x: number; y: number }; text?: string; key?: string }) => req<{ ok: boolean }>('/api/discord/me/input', { method: 'POST', body: JSON.stringify(v) }),

@@ -42,6 +42,8 @@ export interface BotMeta {
   telegram: string[];
   /** may read Bittensor data from Taostats through BitBull, which holds the key (taostats.ts). Read-only */
   taostats: boolean;
+  /** may use EveryFrame Studio through BitBull (everyframe.ts): lookups run, anything that spends or changes waits for the owner */
+  everyframe: boolean;
   /** the model this bot runs on: its new chats, the jobs the Alpha Dog hands it, its schedules. "" = BitBull's default */
   model: string;
   /** the Alpha Dog (botTeam.ts): the owner's first contact, which hands work to the others. Nothing to reach out with. */
@@ -112,6 +114,8 @@ export function cleanBot(raw: unknown, name = ""): BotMeta {
     // Taostats stays for a bot sealed only by Discord or Telegram: it is one read-only service that BitBull calls
     // itself, and what such a bot has read is public chatter. Not with mail or a calendar, which are private.
     taostats: !chief && mail.length === 0 && calendar.length === 0 && (typeof j.taostats === "boolean" ? j.taostats : !!cast.taostats),
+    // EveryFrame: never with mail or a calendar (uploading a reference is a way to carry something out), never the Alpha Dog
+    everyframe: !chief && mail.length === 0 && calendar.length === 0 && j.everyframe === true,
     model: typeof j.model === "string" && /^[\w.:/@+-]{1,160}$/.test(j.model) ? j.model : "",
     ...(chief ? { chief: true as const } : {}),
     ...(j.source === "grok" ? { source: "grok" as const } : {}),
@@ -158,12 +162,12 @@ export function unsetBot(projectId: string) {
 }
 
 /** What a bot's turns may do: read by agent.ts for every turn in a bot's project. */
-export const botLimits = (projectId?: string | null): { shell: boolean; web: boolean; mail: boolean; calendar?: boolean; discord?: boolean; telegram?: boolean; chief?: boolean; taostats?: boolean } | undefined => {
+export const botLimits = (projectId?: string | null): { shell: boolean; web: boolean; mail: boolean; calendar?: boolean; discord?: boolean; telegram?: boolean; chief?: boolean; taostats?: boolean; everyframe?: boolean } | undefined => {
   const b = botFor(projectId);
   if (!b) return undefined;
   // sealed: a bot with a mailbox or a calendar has nothing to reach out with (reported as `mail`, which is what seals a turn's tools)
   const sealed = b.mail.length > 0 || b.calendar.length > 0 || b.discord.length > 0 || b.telegram.length > 0;
-  return { shell: b.shell && !sealed, web: b.web && b.mail.length === 0 && b.calendar.length === 0, mail: sealed, ...(b.calendar.length ? { calendar: true } : {}), ...(b.discord.length ? { discord: true } : {}), ...(b.telegram.length ? { telegram: true } : {}), ...(b.chief ? { chief: true } : {}), ...(b.taostats && b.mail.length === 0 && b.calendar.length === 0 ? { taostats: true } : {}) };
+  return { shell: b.shell && !sealed, web: b.web && b.mail.length === 0 && b.calendar.length === 0, mail: sealed, ...(b.calendar.length ? { calendar: true } : {}), ...(b.discord.length ? { discord: true } : {}), ...(b.telegram.length ? { telegram: true } : {}), ...(b.chief ? { chief: true } : {}), ...(b.taostats && b.mail.length === 0 && b.calendar.length === 0 ? { taostats: true } : {}), ...(b.everyframe && b.mail.length === 0 && b.calendar.length === 0 && !b.chief ? { everyframe: true } : {}) };
 };
 
 /** The model a bot's work starts on, when one was chosen for it. */
@@ -187,6 +191,12 @@ export function botGuide(projectId?: string | null): string {
     "",
     `What you can use: your workspace files${b.web ? ", web pages and search (through BitBull's allowlist proxy)" : ""}${b.taostats ? ", Taostats for Bittensor data" : ""}${b.shell ? ", a shell in the sandbox" : ""}, and the tools the owner switched on for this bot. ${b.shell ? "" : "You have no shell. "}${b.web ? "" : "You have no web access. "}${b.taostats && (!b.shell || !b.web) ? "Taostats does not need either: it is a tool of its own (taostats_get). " : ""}If the job needs something you don't have, say so plainly: the owner decides.`,
     ...(b.taostats ? ["", TAOSTATS_GUIDE] : []),
+    ...(b.everyframe
+      ? [
+          "",
+          "EVERYFRAME STUDIO IS CONNECTED FOR YOU (Bittensor SN117: AI video, image and speech generation), through BitBull's tools everyframe_tools, everyframe_call and everyframe_requests (named bitbull_everyframe_… or mcp__bitbull__everyframe_…). Call everyframe_tools first to see what EveryFrame offers and each tool's arguments. Lookups (lists, quotes, status, downloads) run straight away. Anything that generates, uploads or changes is held for the owner to approve, because generating spends their Studio credits: get a quote first, then call it with a one-line reason that states the price. Never say something was generated until everyframe_requests shows it done.",
+        ]
+      : []),
     ...(b.calendar.length
       ? [
           "",

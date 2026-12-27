@@ -701,6 +701,16 @@ The first two hold whatever a model is told or tricked into trying. The third is
 
   Microsoft only signs people in to a registered application, so this needs an application ID. An install that has one (`MAIL_MICROSOFT_CLIENT_ID` in `.env`, or one built into BitBull) asks for nothing but the address. Without one, the form asks for an ID of your own, and since June 2024 registering one needs a Microsoft directory: an Azure account or the Microsoft 365 Developer Program. The registration itself is not charged for, but the Azure sign-up may ask for a card. If that is more than you want, forward the mailbox to one BitBull already reads.
 
+### EveryFrame Studio (Bittensor SN117): generate video, images and speech
+
+A bot can use [EveryFrame Studio](https://everyframe.studio) through EveryFrame's own agent service, paid from the Studio credits and plan you already have. Connect it under **Settings → Integrations → EveryFrame Studio**.
+
+- **Connecting.** Press Connect and BitBull sends you to EveryFrame's own page, where you sign in and choose what BitBull may do (read-only, editing or paid generation) and the most it may spend on one generation. EveryFrame sends you back, connected. The sign-in is kept in the vault. Open BitBull at `http://localhost:8787` for this, as the sign-in can only come back to localhost or an https address.
+- **Not your Fingerprint.** The Fingerprint on your EveryFrame profile is a sign-in secret with no scopes and no spending limit, and nothing in EveryFrame's developer documentation accepts it. BitBull never asks for it; don't give it to a bot. The hotkey-signed route is not used either: bots don't touch keys.
+- **Which bot.** None, until you tick EveryFrame Studio in a bot's settings. Never a bot with mail or a calendar, and never the Alpha Dog.
+- **Lookups run; spending waits.** BitBull reads EveryFrame's list of tools when it connects. A bot can call the ones that only read (lists, quotes, status, downloads). Anything else (generate, upload, edit, delete) is held as a request showing exactly what would be sent, and runs only when you approve it. A tool BitBull can't tell is read-only is treated as one that needs your yes.
+- **Two limits.** Your approval in BitBull for each request, and behind it the per-generation limit you set at EveryFrame.
+
 ### Memory for bots that read strangers' words
 
 A bot with a mailbox, a calendar, Discord or Telegram, and the Alpha Dog, can **read** your Ditto memory (search and recall) but not save to it. Saving is held back because these bots read text a stranger wrote, and a planted line saved to Ditto would be trusted by every later chat.

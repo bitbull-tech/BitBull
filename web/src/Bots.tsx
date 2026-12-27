@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, type BotDog, type BotMeta, type DiscordState, type ImportedBot, type IntegrationId, type IntegrationInfo, type TgAccountState, type MailState, type Model, type Project } from './api'
+import { api, type BotDog, type BotMeta, type DiscordState, type EveryframeState, type ImportedBot, type IntegrationId, type IntegrationInfo, type TgAccountState, type MailState, type Model, type Project } from './api'
 import { ModelSelect } from './Pound'
 import { IconCheck, IconCopy, IconPlus, IconTrash, IconX } from './icons'
 import { PROJECT_COLORS } from './ProjectDialog'
@@ -109,8 +109,13 @@ export function BotDialog({
   onOpenDiscord,
   telegram,
   onOpenTelegram,
+  everyframe,
+  onOpenEveryframe,
   models = [],
 }: {
+  /** EveryFrame Studio, when connected, to tick for this bot */
+  everyframe?: EveryframeState | null
+  onOpenEveryframe?: () => void
   /** Telegram chats being watched through the owner's account, to tick for this bot */
   telegram?: TgAccountState | null
   onOpenTelegram?: () => void
@@ -144,6 +149,7 @@ export function BotDialog({
   const [chans, setChans] = useState<string[]>(project?.bot?.discord ?? [])
   // ...and so does a Discord channel: every line in it is a stranger's
   const [tgs, setTgs] = useState<string[]>(project?.bot?.telegram ?? [])
+  const [efOn, setEfOn] = useState(project?.bot?.everyframe ?? false)
   const hasMail = boxes.length > 0 || cals.length > 0 || chans.length > 0 || tgs.length > 0
   // mail and calendars are private as well as written by strangers: with either, Taostats goes too
   const hasPrivate = boxes.length > 0 || cals.length > 0
@@ -173,7 +179,7 @@ export function BotDialog({
     setError(null)
     try {
       // dog and web left alone on a new bot = BitBull's casting for that name
-      const meta: Partial<BotMeta> = { title: title.trim(), model: botModel, shell: shell && !hasMail, mail: boxes, calendar: cals, discord: chans, telegram: tgs, ...(hasPrivate ? { taostats: false } : taostats !== null ? { taostats } : {}), ...(dog ? { dog } : {}), ...(hasPrivate ? { web: false } : hasMail ? { web: web === true } : web !== null ? { web } : {}) }
+      const meta: Partial<BotMeta> = { title: title.trim(), model: botModel, shell: shell && !hasMail, mail: boxes, calendar: cals, discord: chans, telegram: tgs, everyframe: efOn && !hasPrivate, ...(hasPrivate ? { taostats: false } : taostats !== null ? { taostats } : {}), ...(dog ? { dog } : {}), ...(hasPrivate ? { web: false } : hasMail ? { web: web === true } : web !== null ? { web } : {}) }
       if (project) {
         await api.updateProject(project.id, { name: name.trim(), description, instructions, ...(chief ? {} : { integrations: hasMail ? [] : ints, dittoSync }) })
         const r = await api.setBot(project.id, meta)
@@ -314,6 +320,21 @@ export function BotDialog({
               <div>
                 <b>Taostats</b>
                 <small>Read Bittensor data (prices, subnets, validators, stake, accounts). BitBull makes the calls with the key from Settings → Integrations → Taostats; the bot never sees it and can only read.{taostats === null ? ' Left alone, it is on for Bittensor, Trading and Mining bots.' : ''}</small>
+              </div>
+            </label>
+            <label className={`int-row ${hasPrivate || !everyframe?.connected ? 'off' : ''}`}>
+              <input type="checkbox" disabled={hasPrivate || (!everyframe?.connected && !efOn)} checked={!hasPrivate && efOn} onChange={(e) => setEfOn(e.target.checked)} />
+              <div>
+                <b>EveryFrame Studio</b>
+                <small>
+                  AI video, image and speech generation (Bittensor SN117), paid from your Studio credits. It can look things up and get prices; anything that generates, uploads or changes waits for your yes.{' '}
+                  {everyframe?.connected ? '' : 'Not connected yet: '}
+                  {!everyframe?.connected && onOpenEveryframe && (
+                    <button type="button" className="link small" onClick={onOpenEveryframe}>
+                      connect EveryFrame
+                    </button>
+                  )}
+                </small>
               </div>
             </label>
             <label className={`int-row ${hasMail ? 'off' : ''}`}>
@@ -602,6 +623,7 @@ export function BotsHome({ bots, onOpen, onNew, onImport, onEdit, onMail, drafts
                     {p.bot?.taostats && <span className="pill ok">Taostats</span>}
                     {!!p.bot?.discord?.length && <span className="pill ok">Discord</span>}
                     {!!p.bot?.telegram?.length && <span className="pill ok">Telegram</span>}
+                    {p.bot?.everyframe && <span className="pill ok">EveryFrame</span>}
                     <span className={`pill ${p.bot?.web ? '' : 'muted-pill'}`}>{p.bot?.web ? 'web' : 'no web'}</span>
                     <span className={`pill ${p.bot?.shell ? 'bad' : 'muted-pill'}`}>{p.bot?.shell ? 'shell' : 'no shell'}</span>
                     <button className="link small bots-tile-edit" onClick={(e) => (e.stopPropagation(), onEdit(p))}>Settings</button>

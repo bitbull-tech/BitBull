@@ -120,7 +120,7 @@ export function toolCreate(q: { name: string; title?: string; description?: stri
   if (bots().length >= MAX_BOTS) return `There are already ${MAX_BOTS} bots. The owner removes one before another is made.`;
   const p = projects.create({ name, description: String(q.description ?? "").replace(/\s+/g, " ").trim().slice(0, 600), instructions, color: "sky", integrations: [] });
   // The Alpha Dog can give the web and nothing more; the dog is BitBull's casting.
-  const b = setBot(p.id, { title: String(q.title ?? "").slice(0, 80), dog: castFor(name, dogsTaken()).dog, shell: false, web: q.web === true, mail: [], calendar: [], discord: [], telegram: [], model: "", taostats: false });
+  const b = setBot(p.id, { title: String(q.title ?? "").slice(0, 80), dog: castFor(name, dogsTaken()).dog, shell: false, web: q.web === true, mail: [], calendar: [], discord: [], telegram: [], model: "", taostats: false, everyframe: false });
   record({ level: "info", source: "config", message: `The Alpha Dog made a new bot: ${name} (${b.web ? "web" : "no web"}, no shell, no mailbox)` });
   return `Made "${name}" [${can(b)}]. It has no shell, mailbox or connected services: tell the owner they can add those in its settings on the Bots side if the job needs them. You can hand it work now with bots_delegate.`;
 }

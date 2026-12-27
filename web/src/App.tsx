@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { api, clearToken, getToken, setToken, Unauthorized, type AppConfig, type EngineId, type Model, type Project, type Session, type Status, type Swarm, type MailState, type DiscordState, type TgAccountState } from './api'
+import { api, clearToken, getToken, setToken, Unauthorized, type AppConfig, type EngineId, type Model, type Project, type Session, type Status, type Swarm, type MailState, type DiscordState, type TgAccountState, type EveryframeState } from './api'
 import { getBrand } from './brand'
 import { BrandMark } from './BrandMark'
 import { Chat } from './Chat'
@@ -12,6 +12,7 @@ import { BotDialog, BotImportDialog, BotsHome, dogOf, ModeSwitch, type Mode } fr
 import { MailDialog } from './Mail'
 import { DiscordDialog } from './Discord'
 import { TelegramAccountDialog } from './TelegramAccount'
+import { EveryframeDialog } from './Everyframe'
 import { PoundDialog, POUND_ROLES } from './Pound'
 import { FilesDialog } from './FilesDialog'
 import { HelpDialog, showHelpPage } from './HelpDialog'
@@ -353,6 +354,31 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
   }, [])
   const [discordOpen, setDiscordOpen] = useState(false)
   const [discord, setDiscord] = useState<DiscordState | null>(null)
+  const [efOpen, setEfOpen] = useState(false)
+  const [ef, setEf] = useState<EveryframeState | null>(null)
+  const [efNotice, setEfNotice] = useState<{ ok: boolean; text: string } | null>(null)
+  // Back from EveryFrame's sign-in page (Everyframe.tsx sent the browser there), the same way as Google's above
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search)
+    const st = q.get('state') ?? ''
+    if (!st.startsWith('ef_')) return
+    const code = q.get('code') ?? ''
+    const refused = q.get('error')
+    window.history.replaceState(null, '', window.location.pathname)
+    setEfOpen(true)
+    if (!code) {
+      setEfNotice({ ok: false, text: refused === 'access_denied' ? 'The EveryFrame sign-in was cancelled, so nothing was connected.' : `EveryFrame did not complete the sign-in${refused ? ` (${refused.slice(0, 80)})` : ''}.` })
+      return
+    }
+    setEfNotice({ ok: true, text: 'Finishing the EveryFrame sign-in…' })
+    void api
+      .everyframeFinish(st, code)
+      .then((s) => {
+        setEf(s)
+        setEfNotice({ ok: true, text: 'EveryFrame Studio is connected. Tick it for a bot in that bot’s settings.' })
+      })
+      .catch((e) => setEfNotice({ ok: false, text: e instanceof Error ? e.message : String(e) }))
+  }, [])
   const [tgOpen, setTgOpen] = useState(false)
   const [tg, setTg] = useState<TgAccountState | null>(null)
   // drafts bots have written arrive while you are elsewhere: look now and then while on the Bots side
@@ -362,6 +388,7 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
       void api.mail().then(setMail).catch(() => {})
       void api.discord().then(setDiscord).catch(() => {})
       void api.tgAccount().then(setTg).catch(() => {})
+      void api.everyframe().then(setEf).catch(() => {})
     }
     load()
     const t = setInterval(load, 30_000)
@@ -1249,6 +1276,8 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
               onOpenDiscord={() => setDiscordOpen(true)}
               telegram={tg}
               onOpenTelegram={() => setTgOpen(true)}
+              everyframe={ef}
+              onOpenEveryframe={() => setEfOpen(true)}
               bots={botProjects}
               models={models}
               onOpenMail={() => setMailOpen(true)}
@@ -1339,6 +1368,7 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
           onOpenMail={() => (setSettingsOpen(false), setMailOpen(true))}
           onOpenDiscord={() => (setSettingsOpen(false), setDiscordOpen(true))}
           onOpenTelegramAccount={() => (setSettingsOpen(false), setTgOpen(true))}
+          onOpenEveryframe={() => (setSettingsOpen(false), setEfOpen(true))}
         />
       )}
       {theatre && swarm && (
@@ -1492,6 +1522,8 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
           onOpenDiscord={() => setDiscordOpen(true)}
           telegram={tg}
           onOpenTelegram={() => setTgOpen(true)}
+          everyframe={ef}
+          onOpenEveryframe={() => setEfOpen(true)}
           models={models}
           onSaved={(p, isNew) => {
             setBotDialog(null)
@@ -1507,6 +1539,7 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
         />
       )}
       {mailOpen && <MailDialog state={mail} onState={setMail} onClose={() => (setMailOpen(false), setMailNotice(null))} notice={mailNotice} />}
+      {efOpen && <EveryframeDialog state={ef} onState={setEf} onClose={() => (setEfOpen(false), setEfNotice(null))} notice={efNotice} />}
       {tgOpen && <TelegramAccountDialog state={tg} onState={setTg} onClose={() => setTgOpen(false)} />}
       {discordOpen && <DiscordDialog state={discord} onState={setDiscord} onClose={() => setDiscordOpen(false)} />}
       {botImport && (

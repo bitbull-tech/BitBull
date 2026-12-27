@@ -248,7 +248,7 @@ function freePort(preferred: number): Promise<number> {
  * by design (the agent gets them on purpose). CATHEDRAL_API_KEY does not: BitBull makes every
  * Cathedral call itself (cathedral.ts). Brief window: env is restored right after spawn.
  */
-const ENGINE_ENV_BLOCKLIST = /^(APP_TOKEN|SAYGM_API_KEY|DITTO_API_KEY|DITTO_ROUTER_KEY|DITTO_ROUTER_REVIEW_KEY|ATLAS_API_KEY|TELEGRAM_BOT_TOKEN|TELEGRAM_ACCOUNT|DISCORD_BOT_TOKEN|DISCORD_SESSION|LEADPOET_OAUTH|SAYGM_OAUTH|CATHEDRAL_.*|HIPPIUS_.*)$/;
+const ENGINE_ENV_BLOCKLIST = /^(APP_TOKEN|SAYGM_API_KEY|DITTO_API_KEY|DITTO_ROUTER_KEY|DITTO_ROUTER_REVIEW_KEY|ATLAS_API_KEY|TELEGRAM_BOT_TOKEN|TELEGRAM_ACCOUNT|DISCORD_BOT_TOKEN|DISCORD_SESSION|EVERYFRAME_OAUTH|LEADPOET_OAUTH|SAYGM_OAUTH|CATHEDRAL_.*|HIPPIUS_.*)$/;
 
 async function withScrubbedEnv<T>(fn: () => Promise<T>): Promise<T> {
   const saved: Record<string, string | undefined> = {};
@@ -442,7 +442,7 @@ function channel<T>() {
  * The per-prompt tools map. question needs an interactive answer this UI can't give yet;
  * integrations are off unless the project enables them.
  */
-export function promptTools(o: { plan?: boolean; reviewSandbox?: boolean; noDelegate?: boolean; bot?: { shell: boolean; web: boolean; mail?: boolean; calendar?: boolean; discord?: boolean; telegram?: boolean; chief?: boolean; taostats?: boolean; dittoWrite?: boolean }; enabledMcp: string[]; integrationIds: string[]; routerMcp: string[] }): Record<string, boolean> {
+export function promptTools(o: { plan?: boolean; reviewSandbox?: boolean; noDelegate?: boolean; bot?: { shell: boolean; web: boolean; mail?: boolean; calendar?: boolean; discord?: boolean; telegram?: boolean; chief?: boolean; taostats?: boolean; everyframe?: boolean; dittoWrite?: boolean }; enabledMcp: string[]; integrationIds: string[]; routerMcp: string[] }): Record<string, boolean> {
   const enabled = new Set(o.enabledMcp);
   return {
     question: false,
@@ -512,6 +512,8 @@ export function promptTools(o: { plan?: boolean; reviewSandbox?: boolean; noDele
     // Taostats through BitBull is for a bot ticked for it; the coder side uses its shell and the skill.
     // (bots.ts decides: never with mail or a calendar, never the Alpha Dog; a bot that only watches Discord or Telegram keeps it)
     ...(o.bot?.taostats && !o.bot.chief ? {} : { "bitbull_taostats_*": false }),
+    // EveryFrame through BitBull: for a bot ticked for it, and for chats that aren't a bot's (everyframe.ts checks again, per call).
+    ...(o.bot && !o.bot.everyframe ? { "bitbull_everyframe_*": false } : {}),
     // Listing, making and briefing bots is the Alpha Dog's alone (botTeam.ts), and not while it is itself a bot at work.
     ...(o.bot?.chief && !o.noDelegate ? {} : { "bitbull_bots_*": false }),
   };
