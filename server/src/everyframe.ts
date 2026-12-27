@@ -129,6 +129,34 @@ function provider(redirect: string, onRedirect?: (url: URL) => void): OAuthClien
 
 // ---------- the connection ----------
 
+/**
+ * The last answer from EveryFrame that wasn't a success, so a failed sign-in can say what
+ * EveryFrame actually said (which step, which status, where it tried to send us) instead of
+ * the SDK's summary. Never holds a request body or a header BitBull sent.
+ */
+let lastRefusal: { at: number; text: string } | null = null;
+const refusal = () => (lastRefusal && Date.now() - lastRefusal.at < 30_000 ? ` EveryFrame's answer: ${lastRefusal.text}` : "");
+/**
+ * fetch for the MCP SDK. A failed answer is read here and handed on as a plain new Response:
+ * the SDK tells a Response by `instanceof`, which fails for the ones fetch returns when it runs
+ * through the proxy, and then its error is just "[object Response]".
+ */
+const efFetch: typeof fetch = async (input, init) => {
+  const res = await fetch(input, init);
+  if (res.ok || res.status === 401) return res;
+  const u = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+  const body = res.status >= 300 && res.status < 400 ? "" : await res.text().catch(() => "");
+  const to = res.headers.get("location");
+  let where = "";
+  try {
+    if (to) where = ` → ${new URL(to, u).origin}${new URL(to, u).pathname}`;
+  } catch {
+    /* not an address */
+  }
+  if (!u.pathname.includes("/.well-known/")) lastRefusal = { at: Date.now(), text: `${init?.method ?? "GET"} ${u.host}${u.pathname} answered ${res.status}${where}${body ? `: ${oneLine(body.replace(/<[^>]*>/g, " "), 300)}` : ""}` };
+  return new Response(body || null, { status: res.status, statusText: res.statusText, headers: res.headers });
+};
+
 let live: { client: Client; transport: StreamableHTTPClientTransport } | null = null;
 async function drop() {
   const l = live;
@@ -149,7 +177,7 @@ async function connected(): Promise<Client> {
   const k = kept();
   if (!state().connectedAt || !k.tokens || !k.redirect) throw new EveryframeError("EveryFrame isn't connected. The owner connects it under Settings → Integrations → EveryFrame Studio.");
   if (live) return live.client;
-  const transport = new StreamableHTTPClientTransport(new URL(mcpUrl), { authProvider: provider(k.redirect) });
+  const transport = new StreamableHTTPClientTransport(new URL(mcpUrl), { authProvider: provider(k.redirect), fetch: efFetch });
   const client = new Client({ name: "bitbull", version: "1.0.0" });
   try {
     await client.connect(transport);
@@ -174,9 +202,10 @@ export async function startEveryframe(origin: unknown): Promise<{ url: string }>
     throw new EveryframeError(e instanceof Error ? e.message.replace(/Google/g, "EveryFrame") : "BitBull couldn't tell which address it is open at.");
   }
   await drop();
+  lastRefusal = null;
   pending = { state: `ef_${randomBytes(18).toString("base64url")}`, redirect, until: Date.now() + 10 * 60_000 };
   let url: URL | undefined;
-  const transport = new StreamableHTTPClientTransport(new URL(mcpUrl), { authProvider: provider(redirect, (u) => (url = u)) });
+  const transport = new StreamableHTTPClientTransport(new URL(mcpUrl), { authProvider: provider(redirect, (u) => (url = u)), fetch: efFetch });
   const client = new Client({ name: "bitbull", version: "1.0.0" });
   try {
     await client.connect(transport);
@@ -189,7 +218,8 @@ export async function startEveryframe(origin: unknown): Promise<{ url: string }>
     await client.close().catch(() => {});
     if (e instanceof UnauthorizedError && url) return { url: url.toString() };
     pending = null;
-    throw new EveryframeError(`EveryFrame's sign-in couldn't be started (${why(e)}). If you have just updated BitBull, run Deploy so its network rules allow EveryFrame, then try again.`);
+    const said = refusal();
+    throw new EveryframeError(said ? `EveryFrame's sign-in couldn't be started.${said}` : `EveryFrame's sign-in couldn't be started (${why(e)}). If you have just updated BitBull, run Deploy so its network rules allow EveryFrame, then try again.`);
   }
 }
 
@@ -205,11 +235,11 @@ export async function finishEveryframe(st: unknown, code: unknown): Promise<void
   if (!p || p.until < Date.now() || typeof st !== "string" || st !== p.state) throw new EveryframeError("That EveryFrame sign-in isn't one BitBull started, or it ran out of time. Start it again from Settings → Integrations.");
   pending = null;
   if (typeof code !== "string" || code.length < 4 || code.length > 4000) throw new EveryframeError("EveryFrame didn't send back a usable code. Start the sign-in again.");
-  const transport = new StreamableHTTPClientTransport(new URL(mcpUrl), { authProvider: provider(p.redirect) });
+  const transport = new StreamableHTTPClientTransport(new URL(mcpUrl), { authProvider: provider(p.redirect), fetch: efFetch });
   try {
     await transport.finishAuth(code);
   } catch (e) {
-    throw new EveryframeError(`EveryFrame didn't complete the sign-in (${why(e)}).`);
+    throw new EveryframeError(`EveryFrame didn't complete the sign-in (${why(e)}).${refusal()}`);
   }
   keep({ verifier: undefined });
   const client = new Client({ name: "bitbull", version: "1.0.0" });

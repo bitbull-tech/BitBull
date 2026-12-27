@@ -38,6 +38,7 @@ const seen: string[] = [];
 const generated: unknown[] = [];
 let challenge = "";
 let registered: { redirect_uris?: string[] } = {};
+let refuseRegistration = false;
 const body = (req: IncomingMessage) => new Promise<string>((r) => { let s = ""; req.on("data", (c) => (s += c)); req.on("end", () => r(s)); });
 const web = createServer(async (req, res) => {
   const base = `http://127.0.0.1:${(web.address() as AddressInfo).port}`;
@@ -47,6 +48,10 @@ const web = createServer(async (req, res) => {
   if (u.pathname.startsWith("/.well-known/oauth-protected-resource")) return json(200, { resource: `${base}/mcp`, authorization_servers: [base] });
   if (u.pathname.startsWith("/.well-known/oauth-authorization-server") || u.pathname.startsWith("/.well-known/openid-configuration"))
     return json(200, { issuer: base, authorization_endpoint: `${base}/authorize`, token_endpoint: `${base}/token`, registration_endpoint: `${base}/register`, response_types_supported: ["code"], grant_types_supported: ["authorization_code", "refresh_token"], code_challenge_methods_supported: ["S256"], token_endpoint_auth_methods_supported: ["none"] });
+  if (u.pathname === "/register" && refuseRegistration) {
+    res.writeHead(403, { "content-type": "text/html" });
+    return res.end("<html><body><h1>Forbidden</h1>Dynamic registration is closed</body></html>");
+  }
   if (u.pathname === "/register") {
     registered = JSON.parse(await body(req));
     return json(201, { ...registered, client_id: "client-issued-by-everyframe" });
@@ -93,6 +98,12 @@ test("which of EveryFrame's tools only read", () => {
 
 test("connecting: the owner is sent to EveryFrame, and BitBull keeps the sign-in in the vault", async () => {
   await assert.rejects(E.startEveryframe("http://evil.example.com"), /EveryFrame only sends a sign-in back/);
+  refuseRegistration = true;
+  await assert.rejects(E.startEveryframe("http://localhost:8787"), (e: Error) => {
+    assert.match(e.message, /EveryFrame's answer: POST 127\.0\.0\.1:\d+\/register answered 403: Forbidden Dynamic registration is closed/, "says what EveryFrame said, not the SDK's summary");
+    return true;
+  });
+  refuseRegistration = false;
   const { url } = await E.startEveryframe("http://localhost:8787");
   const q = new URL(url).searchParams;
   assert.equal(new URL(url).pathname, "/authorize");
