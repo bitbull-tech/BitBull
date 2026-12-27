@@ -45,9 +45,12 @@ const web = createServer(async (req, res) => {
   const u = new URL(req.url ?? "/", base);
   seen.push(`${req.method} ${u.pathname}`);
   const json = (status: number, v: unknown, headers: Record<string, string> = {}) => { res.writeHead(status, { "content-type": "application/json", ...headers }); res.end(JSON.stringify(v)); };
-  if (u.pathname.startsWith("/.well-known/oauth-protected-resource")) return json(200, { resource: `${base}/mcp`, authorization_servers: [base] });
+  // As EveryFrame does: where its sign-in lives is only told in the 401's own pointer, and it is
+  // not at the server's root, so a client that forgets it between starting and finishing gets lost.
+  if (u.pathname.startsWith("/.well-known/oauth-protected-resource")) return json(404, {});
+  if (u.pathname === "/prm") return json(200, { resource: `${base}/mcp`, authorization_servers: [`${base}/auth`] });
   if (u.pathname.startsWith("/.well-known/oauth-authorization-server") || u.pathname.startsWith("/.well-known/openid-configuration"))
-    return json(200, { issuer: base, authorization_endpoint: `${base}/authorize`, token_endpoint: `${base}/token`, registration_endpoint: `${base}/register`, response_types_supported: ["code"], grant_types_supported: ["authorization_code", "refresh_token"], code_challenge_methods_supported: ["S256"], token_endpoint_auth_methods_supported: ["none"] });
+    return json(200, { issuer: `${base}/auth`, authorization_endpoint: `${base}/authorize`, token_endpoint: `${base}/token`, registration_endpoint: `${base}/register`, response_types_supported: ["code"], grant_types_supported: ["authorization_code", "refresh_token"], code_challenge_methods_supported: ["S256"], token_endpoint_auth_methods_supported: ["none"] });
   if (u.pathname === "/register" && refuseRegistration) {
     res.writeHead(403, { "content-type": "text/html" });
     return res.end("<html><body><h1>Forbidden</h1>Dynamic registration is closed</body></html>");
@@ -67,7 +70,7 @@ const web = createServer(async (req, res) => {
     return json(400, { error: "unsupported_grant_type" });
   }
   if (u.pathname === "/mcp") {
-    if (req.headers.authorization !== `Bearer ${ACCESS}`) return json(401, { error: "unauthorized" }, { "www-authenticate": `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource"` });
+    if (req.headers.authorization !== `Bearer ${ACCESS}`) return json(401, { error: "unauthorized" }, { "www-authenticate": `Bearer resource_metadata="${base}/prm"` });
     const server = new McpServer({ name: "everyframe-stand-in", version: "1.0.0" });
     const text = (t: string) => ({ content: [{ type: "text" as const, text: t }] });
     server.registerTool("list_projects", { description: "List your Studio projects", inputSchema: {}, annotations: { readOnlyHint: true } }, async () => text('[{"id":"prj_1","name":"Lighthouse film"}]'));

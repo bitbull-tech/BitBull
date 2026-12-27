@@ -62,6 +62,8 @@ interface Kept {
   redirect?: string;
   tokens?: Record<string, unknown>;
   verifier?: string;
+  /** where EveryFrame said its sign-in lives, learnt when the sign-in started and needed again to finish it */
+  discovery?: Record<string, unknown>;
 }
 const kept = (): Kept => {
   try {
@@ -118,11 +120,16 @@ function provider(redirect: string, onRedirect?: (url: URL) => void): OAuthClien
       if (!v) throw new Error("no sign-in is under way");
       return v;
     },
+    // Without this the SDK looks the sign-in server up afresh when the browser comes back, finds a
+    // different answer (the pointer in EveryFrame's 401 is gone by then) and disowns its own registration.
+    discoveryState: () => kept().discovery as never,
+    saveDiscoveryState: (d) => keep({ discovery: d as unknown as Record<string, unknown> }),
     invalidateCredentials: (scope) => {
       if (scope === "all") keep(null);
       else if (scope === "client") keep({ client: undefined, redirect: undefined });
       else if (scope === "tokens") keep({ tokens: undefined });
       else if (scope === "verifier") keep({ verifier: undefined });
+      else if (scope === "discovery") keep({ discovery: undefined });
     },
   };
 }
@@ -209,6 +216,7 @@ export async function startEveryframe(origin: unknown): Promise<{ url: string }>
   const names = home.hostname === "127.0.0.1" ? ["127.0.0.1", "localhost"] : ["localhost", "127.0.0.1"];
   const state = `ef_${randomBytes(18).toString("base64url")}`;
   await drop();
+  keep({ discovery: undefined, verifier: undefined });
   let failed: unknown;
   for (const [i, name] of names.entries()) {
     const redirect = `http://${name}${home.port ? `:${home.port}` : ""}/callback`;
