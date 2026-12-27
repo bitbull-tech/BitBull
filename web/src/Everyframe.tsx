@@ -48,7 +48,7 @@ export function EveryframeDialog({ state, onState, onClose, notice }: { state: E
   const locked = state?.vault === 'locked'
   const waiting = state?.requests.filter((r) => r.status === 'pending') ?? []
   const done = state?.requests.filter((r) => r.status !== 'pending').slice(0, 8) ?? []
-  const local = /^http:\/\/localhost(:\d+)?$/.test(window.location.origin) || window.location.origin.startsWith('https://')
+  const local = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(window.location.origin)
 
   return (
     <div className="modal-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -72,9 +72,9 @@ export function EveryframeDialog({ state, onState, onClose, notice }: { state: E
               <ol className="mail-steps">
                 <li>Press Connect. BitBull sends you to EveryFrame’s own page.</li>
                 <li>Sign in there if asked, and choose what BitBull may do: read-only, editing, or paid generation, and the most it may spend on one generation. That limit is EveryFrame’s, and it holds whatever BitBull does.</li>
-                <li>EveryFrame sends you back here, connected.</li>
+                <li>EveryFrame sends you back here, connected. If the browser stops on a page at 127.0.0.1 that won’t load, change 127.0.0.1 to localhost in the address bar and press Enter.</li>
               </ol>
-              {!local && <small className="pound-warn">Open BitBull at http://localhost (not {window.location.origin}) first: the sign-in can only come back to localhost or an https address.</small>}
+              {!local && <small className="pound-warn">Open BitBull at http://localhost on the PC it runs on (not {window.location.origin}) first: EveryFrame only sends a sign-in back to that computer itself.</small>}
               <small className="muted">Your account’s Fingerprint is not used and should not be given to any bot: it is a sign-in secret with no limits.</small>
               {state?.lastError && <p className="error">{state.lastError}</p>}
               <div className="form-actions">

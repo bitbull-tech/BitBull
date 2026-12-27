@@ -60,7 +60,7 @@ import { botFor, botModel, castFor, dogsTaken, DOGS, isBot, setBot, unsetBot } f
 import { createImported, EXPORT_PROMPT, parseExport } from "./botImport.js";
 import { ensureChief } from "./botTeam.js";
 import { dittoCommand, dittoGuarded, setDittoWrite } from "./dittoMode.js";
-import { EveryframeError, decideEveryframe, disconnectEveryframe, everyframeState, finishEveryframe, startEveryframe } from "./everyframe.js";
+import { EveryframeError, everyframeCallback, decideEveryframe, disconnectEveryframe, everyframeState, finishEveryframe, startEveryframe } from "./everyframe.js";
 import { DiscordError, addOwnerChannel, addOwnerServer, discordAvailable, discordState, dropOwnerChannels, removeDiscord, removeOwnerChannel, setDiscordToken, setWatched } from "./discord.js";
 import { DiscordMeError, cancelDiscordSignIn, discordSignInInput, discordSignInView, removeDiscordMe, startDiscordSignIn } from "./discordme.js";
 import { TgError, cancelTelegramSignIn, removeTelegramAccount, setWatchedChats, startTelegramSignIn, telegramPassword, tgAvailable, tgHostOpen, tgState } from "./tgwatch.js";
@@ -955,6 +955,13 @@ const efFail = (c: Context, e: unknown) => {
   throw e;
 };
 app.get("/api/everyframe", (c) => c.json(everyframeState()));
+// Where EveryFrame sends the browser back. Not under /api: the browser arrives with nothing but
+// EveryFrame's state and code. It is only passed on to the address the sign-in was started from,
+// and only for a sign-in BitBull itself started; finishing it there still needs the owner's page.
+app.get("/callback", (c) => {
+  const to = everyframeCallback({ state: c.req.query("state"), code: c.req.query("code"), error: c.req.query("error") });
+  return to ? c.redirect(to, 302) : c.text("This sign-in isn't one BitBull started, or it ran out of time. Go back to BitBull and press Connect again.", 400);
+});
 app.post("/api/everyframe/connect", async (c) => {
   const body = z.object({ origin: z.string().max(300) }).parse(await c.req.json());
   try {

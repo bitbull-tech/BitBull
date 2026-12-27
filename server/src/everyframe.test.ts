@@ -54,6 +54,8 @@ const web = createServer(async (req, res) => {
   }
   if (u.pathname === "/register") {
     registered = JSON.parse(await body(req));
+    // as EveryFrame does: only a redirect to this computer's own address, at /callback
+    if (!/^http:\/\/127\.0\.0\.1(:\d+)?\/callback$/.test(registered.redirect_uris?.[0] ?? "")) return json(400, { error: "invalid_client_metadata", error_description: "Use a public client (no client secret) with a literal loopback /callback redirect." });
     return json(201, { ...registered, client_id: "client-issued-by-everyframe" });
   }
   if (u.pathname === "/token") {
@@ -97,7 +99,8 @@ test("which of EveryFrame's tools only read", () => {
 });
 
 test("connecting: the owner is sent to EveryFrame, and BitBull keeps the sign-in in the vault", async () => {
-  await assert.rejects(E.startEveryframe("http://evil.example.com"), /EveryFrame only sends a sign-in back/);
+  await assert.rejects(E.startEveryframe("http://evil.example.com"), /EveryFrame only sends a sign-in back to this computer/);
+  await assert.rejects(E.startEveryframe("https://bitbull.example.com"), /EveryFrame only sends a sign-in back to this computer/);
   refuseRegistration = true;
   await assert.rejects(E.startEveryframe("http://localhost:8787"), (e: Error) => {
     assert.match(e.message, /EveryFrame's answer: POST 127\.0\.0\.1:\d+\/register answered 403: Forbidden Dynamic registration is closed/, "says what EveryFrame said, not the SDK's summary");
@@ -107,9 +110,13 @@ test("connecting: the owner is sent to EveryFrame, and BitBull keeps the sign-in
   const { url } = await E.startEveryframe("http://localhost:8787");
   const q = new URL(url).searchParams;
   assert.equal(new URL(url).pathname, "/authorize");
-  assert.deepEqual(registered.redirect_uris, ["http://localhost:8787"], "BitBull registered itself with EveryFrame, for its own address");
+  assert.deepEqual(registered.redirect_uris, ["http://127.0.0.1:8787/callback"], "localhost was turned down, so BitBull registered this computer's other name");
   assert.equal(q.get("client_id"), "client-issued-by-everyframe");
-  assert.equal(q.get("redirect_uri"), "http://localhost:8787");
+  assert.equal(q.get("redirect_uri"), "http://127.0.0.1:8787/callback");
+  // the browser comes back to /callback and is passed on to where the owner started, and nowhere else
+  assert.equal(E.everyframeCallback({ state: "ef_notmine", code: "x" }), null);
+  assert.equal(E.everyframeCallback({ state: q.get("state")!, code: "good-code" }), `http://localhost:8787/?state=${q.get("state")}&code=good-code`);
+  assert.equal(E.everyframeCallback({ state: q.get("state")!, error: "access_denied" }), `http://localhost:8787/?state=${q.get("state")}&error=access_denied`);
   assert.equal(q.get("code_challenge_method"), "S256");
   assert.match(q.get("state") ?? "", /^ef_[A-Za-z0-9_-]{20,}$/);
   challenge = q.get("code_challenge") ?? "";

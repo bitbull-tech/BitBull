@@ -91,7 +91,7 @@ const state = () => meta<State>(STATE_KEY, {});
 export const everyframeConnected = () => !!state().connectedAt && (!vaultUnlocked() || !!kept().tokens);
 
 /** Being connected right now: the state BitBull issued, and where Google-style the browser comes back to. */
-let pending: { state: string; redirect: string; until: number } | null = null;
+let pending: { state: string; redirect: string; home: string; until: number } | null = null;
 // EveryFrame's own hosts, only while it is connected or being connected (egress.ts)
 addBuiltIn(() => (everyframeConnected() || (pending && pending.until > Date.now()) ? [{ host: "everyframe.studio", why: "EveryFrame Studio", suffix: true }] : []));
 
@@ -195,32 +195,63 @@ async function connected(): Promise<Client> {
 /** Start connecting: hands back EveryFrame's page for the owner to approve BitBull on. */
 export async function startEveryframe(origin: unknown): Promise<{ url: string }> {
   if (!vaultUnlocked()) throw new EveryframeError("Unlock the vault first: the sign-in is kept there.");
-  let redirect: string;
+  // EveryFrame registers an app like BitBull only with a redirect to this computer itself, at
+  // /callback ("a literal loopback /callback redirect"). So BitBull must be open on this PC.
+  const HERE = "EveryFrame only sends a sign-in back to this computer. Open BitBull at http://localhost on the PC it runs on, and connect from there.";
+  let home: URL;
   try {
-    redirect = redirectFor(origin);
-  } catch (e) {
-    throw new EveryframeError(e instanceof Error ? e.message.replace(/Google/g, "EveryFrame") : "BitBull couldn't tell which address it is open at.");
+    home = new URL(redirectFor(origin));
+  } catch {
+    throw new EveryframeError(HERE);
   }
+  if (home.protocol !== "http:") throw new EveryframeError(HERE);
+  // the same BitBull under both of this computer's own names; the one it is open at first
+  const names = home.hostname === "127.0.0.1" ? ["127.0.0.1", "localhost"] : ["localhost", "127.0.0.1"];
+  const state = `ef_${randomBytes(18).toString("base64url")}`;
   await drop();
-  lastRefusal = null;
-  pending = { state: `ef_${randomBytes(18).toString("base64url")}`, redirect, until: Date.now() + 10 * 60_000 };
-  let url: URL | undefined;
-  const transport = new StreamableHTTPClientTransport(new URL(mcpUrl), { authProvider: provider(redirect, (u) => (url = u)), fetch: efFetch });
-  const client = new Client({ name: "bitbull", version: "1.0.0" });
-  try {
-    await client.connect(transport);
-    // no sign-in was asked for: the saved one still works
-    live = { client, transport };
-    pending = null;
-    await afterConnect();
-    return { url: "" };
-  } catch (e) {
-    await client.close().catch(() => {});
-    if (e instanceof UnauthorizedError && url) return { url: url.toString() };
-    pending = null;
-    const said = refusal();
-    throw new EveryframeError(said ? `EveryFrame's sign-in couldn't be started.${said}` : `EveryFrame's sign-in couldn't be started (${why(e)}). If you have just updated BitBull, run Deploy so its network rules allow EveryFrame, then try again.`);
+  let failed: unknown;
+  for (const [i, name] of names.entries()) {
+    const redirect = `http://${name}${home.port ? `:${home.port}` : ""}/callback`;
+    lastRefusal = null;
+    pending = { state, redirect, home: home.origin, until: Date.now() + 10 * 60_000 };
+    let url: URL | undefined;
+    const transport = new StreamableHTTPClientTransport(new URL(mcpUrl), { authProvider: provider(redirect, (u) => (url = u)), fetch: efFetch });
+    const client = new Client({ name: "bitbull", version: "1.0.0" });
+    try {
+      await client.connect(transport);
+      // no sign-in was asked for: the saved one still works
+      live = { client, transport };
+      pending = null;
+      await afterConnect();
+      return { url: "" };
+    } catch (e) {
+      await client.close().catch(() => {});
+      if (e instanceof UnauthorizedError && url) return { url: url.toString() };
+      failed = e;
+      // EveryFrame turned this address down as a redirect: try this computer's other name
+      if (i < names.length - 1 && /invalid_client_metadata|invalid_redirect_uri/.test(refusal())) continue;
+      break;
+    }
   }
+  pending = null;
+  const said = refusal();
+  throw new EveryframeError(said ? `EveryFrame's sign-in couldn't be started.${said}` : `EveryFrame's sign-in couldn't be started (${why(failed)}). If you have just updated BitBull, run Deploy so its network rules allow EveryFrame, then try again.`);
+}
+
+/**
+ * EveryFrame sent the browser back to /callback. That may be this computer's other name
+ * (127.0.0.1 when BitBull is open at localhost), where the page isn't signed in to BitBull, so
+ * pass the browser on to the address the sign-in was started from; the page there finishes it.
+ * Only for a sign-in BitBull started, and only to that address.
+ */
+export function everyframeCallback(q: { state?: string; code?: string; error?: string }): string | null {
+  const p = pending;
+  if (!p || p.until < Date.now() || !q.state || q.state !== p.state) return null;
+  const to = new URL(p.home);
+  to.searchParams.set("state", p.state);
+  if (q.code && q.code.length <= 4000) to.searchParams.set("code", q.code);
+  else to.searchParams.set("error", oneLine(q.error, 80) || "no_code");
+  return to.toString();
 }
 
 async function afterConnect() {
