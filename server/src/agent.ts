@@ -1,6 +1,6 @@
 import { readFileSync, existsSync } from "node:fs";
 import { poundGuide, setPoundDeps } from "./pound.js";
-import { botGuide, botLimits } from "./bots.js";
+import { botGuide, botLimits, projectToolsGuide, projectUses } from "./bots.js";
 import { dittoGuarded, dittoNote, dittoWriteOn } from "./dittoMode.js";
 import { teamGuide } from "./botTeam.js";
 import { capsNotice } from "./capsNotice.js";
@@ -80,6 +80,9 @@ function systemPrompt(project: ProjectRow | null | undefined, engine: EngineId, 
     // a bot's standing rules come last, so nothing in its project's own instructions sits below them
     const bot = botGuide(project.id);
     if (bot) parts.push(bot + dittoNote(project.id, sessionId));
+    // a project that isn't a bot, ticked for Taostats or EveryFrame in its settings
+    const own = projectToolsGuide(project.id);
+    if (own) parts.push(own);
     const team = teamGuide(project.id);
     if (team) parts.push(team);
   }
@@ -216,6 +219,7 @@ export async function* runTurn(
       reviewSandbox: opts.reviewSandbox,
       noDelegate: opts.noDelegate,
       bot,
+      ...(bot ? {} : { project: { taostats: projectUses(session.project_id, "taostats"), everyframe: projectUses(session.project_id, "everyframe") } }),
       withholdEnv: withheldEnv(session.project_id),
     })) {
       // Never let a credential reach the UI, the chat history or Ditto, whatever printed it

@@ -26,7 +26,7 @@ import { db, projects } from "./db.js";
 import { vaultSet, vaultUnlocked, vaultValues } from "./vault.js";
 import { addSecretSource, record } from "./activity.js";
 import { addBuiltIn } from "./egress.js";
-import { botFor } from "./bots.js";
+import { botFor, projectUses } from "./bots.js";
 import { redirectFor } from "./gcal.js";
 
 const DEFAULT_URL = "https://app.everyframe.studio/api/v1/mcp";
@@ -381,13 +381,10 @@ const load = (): EfRequest[] => {
   return Array.isArray(v) ? v : [];
 };
 
-/** May this chat use EveryFrame? A bot only when ticked for it; a chat that isn't a bot's, yes. */
-export function everyframeFor(projectId?: string | null): boolean {
-  const b = botFor(projectId);
-  return b ? b.everyframe === true && b.mail.length === 0 && b.calendar.length === 0 && !b.chief : true;
-}
+/** May this chat use EveryFrame? Only in a bot or a project the owner ticked it for. */
+export const everyframeFor = (projectId?: string | null): boolean => projectUses(projectId, "everyframe");
 const allowed = (projectId?: string | null) => {
-  if (!everyframeFor(projectId)) throw new EveryframeError("EveryFrame is only for a bot the owner ticked it for (in that bot's settings).");
+  if (!everyframeFor(projectId)) throw new EveryframeError("EveryFrame is only for a bot or project the owner ticked it for (in its settings).");
 };
 
 export async function toolTools(projectId?: string | null): Promise<string> {
@@ -459,6 +456,6 @@ export const everyframeState = () => ({
   tools: state().tools ?? 0,
   lastError: state().lastError ?? null,
   requests: load().slice(-40).reverse().map((r) => ({ ...r, result: r.result ? clip(r.result, 3000) : undefined })),
-  bots: projects.list().filter((p) => botFor(p.id)?.everyframe).map((p) => p.name),
+  bots: projects.list().filter((p) => projectUses(p.id, "everyframe")).map((p) => p.name),
 });
 export const everyframeWaiting = () => load().filter((r) => r.status === "pending").length;

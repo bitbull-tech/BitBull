@@ -442,7 +442,7 @@ function channel<T>() {
  * The per-prompt tools map. question needs an interactive answer this UI can't give yet;
  * integrations are off unless the project enables them.
  */
-export function promptTools(o: { plan?: boolean; reviewSandbox?: boolean; noDelegate?: boolean; bot?: { shell: boolean; web: boolean; mail?: boolean; calendar?: boolean; discord?: boolean; telegram?: boolean; chief?: boolean; taostats?: boolean; everyframe?: boolean; dittoWrite?: boolean }; enabledMcp: string[]; integrationIds: string[]; routerMcp: string[] }): Record<string, boolean> {
+export function promptTools(o: { plan?: boolean; reviewSandbox?: boolean; noDelegate?: boolean; bot?: { shell: boolean; web: boolean; mail?: boolean; calendar?: boolean; discord?: boolean; telegram?: boolean; chief?: boolean; taostats?: boolean; everyframe?: boolean; dittoWrite?: boolean }; project?: { taostats?: boolean; everyframe?: boolean }; enabledMcp: string[]; integrationIds: string[]; routerMcp: string[] }): Record<string, boolean> {
   const enabled = new Set(o.enabledMcp);
   return {
     question: false,
@@ -509,11 +509,11 @@ export function promptTools(o: { plan?: boolean; reviewSandbox?: boolean; noDele
     ...(o.bot?.discord ? {} : { "bitbull_discord_*": false }),
     // ...and the Telegram tools only for a bot ticked for a chat (tgwatch.ts checks again, per call).
     ...(o.bot?.telegram ? {} : { "bitbull_telegram_*": false }),
-    // Taostats through BitBull is for a bot ticked for it; the coder side uses its shell and the skill.
-    // (bots.ts decides: never with mail or a calendar, never the Alpha Dog; a bot that only watches Discord or Telegram keeps it)
-    ...(o.bot?.taostats && !o.bot.chief ? {} : { "bitbull_taostats_*": false }),
-    // EveryFrame through BitBull: for a bot ticked for it, and for chats that aren't a bot's (everyframe.ts checks again, per call).
-    ...(o.bot && !o.bot.everyframe ? { "bitbull_everyframe_*": false } : {}),
+    // Taostats and EveryFrame through BitBull: for a bot ticked for it in the bot's settings, or a project
+    // ticked for it in the project's settings (bots.ts projectUses; each tool checks again, per call).
+    // (never with mail or a calendar, never the Alpha Dog; a bot that only watches Discord or Telegram keeps them)
+    ...((o.bot ? o.bot.taostats && !o.bot.chief : o.project?.taostats) ? {} : { "bitbull_taostats_*": false }),
+    ...((o.bot ? o.bot.everyframe && !o.bot.chief : o.project?.everyframe) ? {} : { "bitbull_everyframe_*": false }),
     // Listing, making and briefing bots is the Alpha Dog's alone (botTeam.ts), and not while it is itself a bot at work.
     ...(o.bot?.chief && !o.noDelegate ? {} : { "bitbull_bots_*": false }),
   };
@@ -734,6 +734,7 @@ export const opencodeEngine: AgentEngine = {
             reviewSandbox: input.reviewSandbox,
             noDelegate: input.noDelegate,
             bot: input.bot,
+            project: input.project,
             enabledMcp: Object.keys(input.mcp),
             integrationIds: integrations().map((i) => i.id),
             routerMcp: s.mcp.map((m) => m.name),

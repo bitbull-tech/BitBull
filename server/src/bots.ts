@@ -18,6 +18,7 @@
  * import, with their schedules, is botImport.ts.
  */
 import { db, projects } from "./db.js";
+import { hasIntegration } from "./projectGates.js";
 import { TAOSTATS_GUIDE } from "./taostats.js";
 
 /** The dogs a bot can be. The pictures live in the web app (web/src/Bots.tsx), by the same ids. */
@@ -162,6 +163,26 @@ export function unsetBot(projectId: string) {
 }
 
 /** What a bot's turns may do: read by agent.ts for every turn in a bot's project. */
+/**
+ * Taostats and EveryFrame through BitBull's own tools: for a bot, its tick in the bot's settings
+ * (and never with mail or a calendar); for any other project, its tick in the project's settings.
+ * A chat outside a project has neither.
+ */
+export const projectUses = (projectId: string | null | undefined, what: "taostats" | "everyframe"): boolean => {
+  const l = botLimits(projectId);
+  return l ? !!l[what] : hasIntegration(projectId, what);
+};
+/** The same, as the standing note for a project that isn't a bot (a bot's is in botGuide). */
+export function projectToolsGuide(projectId: string | null | undefined): string {
+  if (botFor(projectId)) return "";
+  const out: string[] = [];
+  if (projectUses(projectId, "taostats")) out.push(TAOSTATS_GUIDE);
+  if (projectUses(projectId, "everyframe")) out.push(EVERYFRAME_GUIDE);
+  return out.length ? `\n${out.join("\n\n")}` : "";
+}
+const EVERYFRAME_GUIDE =
+  "EVERYFRAME STUDIO IS CONNECTED FOR YOU (Bittensor SN117: AI video, image and speech generation), through BitBull's tools everyframe_tools, everyframe_call and everyframe_requests (named bitbull_everyframe_… or mcp__bitbull__everyframe_…). Call everyframe_tools first to see what EveryFrame offers and each tool's arguments. Lookups (lists, quotes, status, downloads) run straight away. Anything that generates, uploads or changes is held for the owner to approve, because generating spends their Studio credits: get a quote first, then call it with a one-line reason that states the price. Never say something was generated until everyframe_requests shows it done.";
+
 export const botLimits = (projectId?: string | null): { shell: boolean; web: boolean; mail: boolean; calendar?: boolean; discord?: boolean; telegram?: boolean; chief?: boolean; taostats?: boolean; everyframe?: boolean } | undefined => {
   const b = botFor(projectId);
   if (!b) return undefined;
@@ -191,12 +212,7 @@ export function botGuide(projectId?: string | null): string {
     "",
     `What you can use: your workspace files${b.web ? ", web pages and search (through BitBull's allowlist proxy)" : ""}${b.taostats ? ", Taostats for Bittensor data" : ""}${b.shell ? ", a shell in the sandbox" : ""}, and the tools the owner switched on for this bot. ${b.shell ? "" : "You have no shell. "}${b.web ? "" : "You have no web access. "}${b.taostats && (!b.shell || !b.web) ? "Taostats does not need either: it is a tool of its own (taostats_get). " : ""}If the job needs something you don't have, say so plainly: the owner decides.`,
     ...(b.taostats ? ["", TAOSTATS_GUIDE] : []),
-    ...(b.everyframe
-      ? [
-          "",
-          "EVERYFRAME STUDIO IS CONNECTED FOR YOU (Bittensor SN117: AI video, image and speech generation), through BitBull's tools everyframe_tools, everyframe_call and everyframe_requests (named bitbull_everyframe_… or mcp__bitbull__everyframe_…). Call everyframe_tools first to see what EveryFrame offers and each tool's arguments. Lookups (lists, quotes, status, downloads) run straight away. Anything that generates, uploads or changes is held for the owner to approve, because generating spends their Studio credits: get a quote first, then call it with a one-line reason that states the price. Never say something was generated until everyframe_requests shows it done.",
-        ]
-      : []),
+    ...(b.everyframe ? ["", EVERYFRAME_GUIDE] : []),
     ...(b.calendar.length
       ? [
           "",

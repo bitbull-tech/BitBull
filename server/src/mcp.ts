@@ -268,9 +268,9 @@ function build(sessionHint: string | undefined) {
     },
     async ({ path: route, params }) => {
       const bots = await import("./bots.js");
-      const allowed = (id?: string) => !!id && !!bots.botLimits(sessions.get(id)?.project_id)?.taostats;
+      const allowed = (id?: string) => !!id && bots.projectUses(sessions.get(id)?.project_id, "taostats");
       const ok = sessionHint && sessions.get(sessionHint) ? allowed(sessionHint) : runningSessions().some(allowed);
-      if (!ok) return say("Taostats through BitBull is for a bot the owner ticked it for (in that bot's settings).");
+      if (!ok) return say("Taostats through BitBull is for a bot or project the owner ticked it for (in its settings).");
       const { taostatsGet } = await import("./taostats.js");
       return say(await taostatsGet(route, params ?? {}));
     },

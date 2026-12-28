@@ -60,6 +60,8 @@ export interface RunInput {
   /** One of a BitBull Pound's dogs at work (pound.ts): it can't hand work on, so the pound's tools are off. */
   noDelegate?: boolean;
   /** A turn in a bot's project (bots.ts): what the owner allowed it. No shell or web tools unless true; never subagents. */
+  /** for a project that isn't a bot: which of BitBull's own integration tools its settings tick */
+  project?: { taostats?: boolean; everyframe?: boolean };
   bot?: { shell: boolean; web: boolean; mail?: boolean; calendar?: boolean; discord?: boolean; telegram?: boolean; chief?: boolean; /** the owner typed /ditto on in this conversation (dittoMode.ts) */ dittoWrite?: boolean; taostats?: boolean; everyframe?: boolean };
 }
 

@@ -15,7 +15,14 @@ export interface Session {
   updated_at: number
 }
 
-export type IntegrationId = 'atlas' | 'four04' | 'github' | 'leadpoet' | 'cathedral'
+export type IntegrationId = 'atlas' | 'four04' | 'github' | 'leadpoet' | 'cathedral' | 'taostats' | 'everyframe'
+/** BitBull's own tools, ticked per project like the integrations */
+export interface BuiltInIntegration {
+  id: IntegrationId
+  name: string
+  configured: boolean
+  blurb: string
+}
 
 export interface Project {
   id: string
@@ -933,7 +940,7 @@ export const api = {
   botImport: (text: string, tz: string, names: string[], dogs: Record<string, BotDog>) =>
     req<{ projects: Project[] }>('/api/bots/import', { method: 'POST', body: JSON.stringify({ text, tz, names, dogs }) }),
   integrations: () =>
-    req<{ integrations: IntegrationInfo[]; atlasWorkflows: { file: string; title: string; inputs: string[] }[] }>('/api/integrations'),
+    req<{ integrations: IntegrationInfo[]; builtIn?: BuiltInIntegration[]; atlasWorkflows: { file: string; title: string; inputs: string[] }[] }>('/api/integrations'),
   integrationStatus: () => req<{ integrations: IntegrationStatus[] }>('/api/integrations/status'),
   deleteSession: (id: string) => req(`/api/sessions/${id}`, { method: 'DELETE' }),
   renameSession: (id: string, title: string) =>

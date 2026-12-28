@@ -16,7 +16,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { db, messages, sessions } from "./db.js";
-import { botFor } from "./bots.js";
+import { botFor, projectUses } from "./bots.js";
 import { dittoGuarded, dittoWriteOn } from "./dittoMode.js";
 
 const KEY = "caps_seen";
@@ -46,7 +46,11 @@ const save = (all: Record<string, string>) => db.prepare("INSERT INTO meta (key,
 export function abilities(projectId: string | null | undefined, sessionId: string): string[] {
   const b = botFor(projectId);
   const out = ["Schedules: you can create, change, pause and remove this project's schedules yourself (schedules_list, schedules_set, schedules_delete)."];
-  if (!b) return out;
+  if (!b) {
+    if (projectUses(projectId, "taostats")) out.push("Taostats: ON (taostats_get).");
+    if (projectUses(projectId, "everyframe")) out.push("EveryFrame Studio: ON (everyframe_tools, everyframe_call, everyframe_requests). Lookups run; generating waits for the owner's yes.");
+    return out;
+  }
   const priv = b.mail.length > 0 || b.calendar.length > 0;
   const sealed = priv || b.discord.length > 0 || b.telegram.length > 0;
   if (b.chief) out.push("Your team: bots_list, bots_create, bots_delegate, bots_wait.");

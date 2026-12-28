@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, type IntegrationId, type IntegrationInfo, type Project, type ProjectInput } from './api'
+import { api, type IntegrationId, type IntegrationInfo, type BuiltInIntegration, type Project, type ProjectInput } from './api'
 import { IconCheck, IconTrash, IconX } from './icons'
 import { POUND_ROLES } from './Pound'
 
@@ -31,11 +31,12 @@ export function ProjectDialog({
   })
   const [withPound, setWithPound] = useState(!!pound)
   const [available, setAvailable] = useState<IntegrationInfo[]>([])
+  const [builtIn, setBuiltIn] = useState<BuiltInIntegration[]>([])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    void api.integrations().then((r) => setAvailable(r.integrations)).catch(() => {})
+    void api.integrations().then((r) => (setAvailable(r.integrations), setBuiltIn(r.builtIn ?? []))).catch(() => {})
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -156,7 +157,19 @@ export function ProjectDialog({
                   </div>
                 </label>
               ))}
+              {builtIn.map((i) => (
+                <label key={i.id} className={`int-row ${i.configured ? '' : 'off'}`}>
+                  <input type="checkbox" checked={form.integrations?.includes(i.id) ?? false} onChange={() => toggle(i.id)} />
+                  <div>
+                    <b>{i.name}</b>
+                    <small>
+                      {i.blurb} {i.configured ? 'Set up · its tools are available when ticked' : 'Not set up yet: see Settings → Integrations'}
+                    </small>
+                  </div>
+                </label>
+              ))}
             </div>
+            <small className="muted">Mail, calendars, Discord and Telegram are for BitBull Bots only: a project’s agent has a shell and the open web, and those would give it a way to carry private messages out.</small>
           </div>
           <div className="field">
             <span>Memory</span>

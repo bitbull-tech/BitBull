@@ -146,8 +146,21 @@ test("a bot ticked for it runs lookups, and anything that spends waits for the o
   B.setBot(p.id, { everyframe: true });
   assert.equal(promptTools({ bot: B.botLimits(p.id)!, enabledMcp: [], integrationIds: [], routerMcp: [] })["bitbull_everyframe_*"], undefined);
   assert.equal(promptTools({ bot: B.botLimits(off.id)!, enabledMcp: [], integrationIds: [], routerMcp: [] })["bitbull_everyframe_*"], false);
-  await assert.rejects(E.toolTools(off.id), /only for a bot the owner ticked/);
-  await assert.rejects(E.toolCall(off.id, undefined, { tool: "list_projects" }), /only for a bot the owner ticked/);
+  await assert.rejects(E.toolTools(off.id), /only for a bot or project the owner ticked/);
+  await assert.rejects(E.toolCall(off.id, undefined, { tool: "list_projects" }), /only for a bot or project the owner ticked/);
+
+  // a project that isn't a bot: off until ticked in the project's settings, and never in a chat outside a project
+  const plain = projects.create({ name: "Family film" });
+  await assert.rejects(E.toolTools(plain.id), /only for a bot or project the owner ticked/);
+  await assert.rejects(E.toolTools(null), /only for a bot or project the owner ticked/);
+  assert.equal(promptTools({ project: { everyframe: false }, enabledMcp: [], integrationIds: [], routerMcp: [] })["bitbull_everyframe_*"], false);
+  projects.update(plain.id, { integrations: ["everyframe"] });
+  assert.equal(B.projectUses(plain.id, "everyframe"), true);
+  assert.equal(B.projectUses(plain.id, "taostats"), false);
+  assert.match(await E.toolTools(plain.id), /- list_projects \[reads\]/);
+  assert.match(B.projectToolsGuide(plain.id), /EVERYFRAME STUDIO IS CONNECTED FOR YOU/);
+  assert.equal(promptTools({ project: { everyframe: true }, enabledMcp: [], integrationIds: [], routerMcp: [] })["bitbull_everyframe_*"], undefined);
+  assert.equal(promptTools({ project: { everyframe: true }, enabledMcp: [], integrationIds: [], routerMcp: [] })["bitbull_taostats_*"], false);
 
   const list = await E.toolTools(p.id);
   assert.match(list, /- list_projects \[reads\]/);

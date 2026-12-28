@@ -60,6 +60,7 @@ import { botFor, botModel, castFor, dogsTaken, DOGS, isBot, setBot, unsetBot } f
 import { createImported, EXPORT_PROMPT, parseExport } from "./botImport.js";
 import { ensureChief } from "./botTeam.js";
 import { dittoCommand, dittoGuarded, setDittoWrite } from "./dittoMode.js";
+import { taostatsReady } from "./taostats.js";
 import { EveryframeError, everyframeCallback, decideEveryframe, disconnectEveryframe, everyframeState, finishEveryframe, startEveryframe } from "./everyframe.js";
 import { DiscordError, addOwnerChannel, addOwnerServer, discordAvailable, discordState, dropOwnerChannels, removeDiscord, removeOwnerChannel, setDiscordToken, setWatched } from "./discord.js";
 import { DiscordMeError, cancelDiscordSignIn, discordSignInInput, discordSignInView, removeDiscordMe, startDiscordSignIn } from "./discordme.js";
@@ -760,7 +761,7 @@ const ProjectSchema = z.object({
   instructions: z.string().max(20000).optional(),
   color: z.string().max(20).optional(),
   // every integration is a per-project tick now, GitHub and 404 included (projectGates.ts)
-  integrations: z.array(z.enum(["atlas", "four04", "github", "leadpoet", "cathedral"])).optional(),
+  integrations: z.array(z.enum(["atlas", "four04", "github", "leadpoet", "cathedral", "taostats", "everyframe"])).optional(),
   dittoSync: z.boolean().optional(),
 });
 const projectOut = (p: ReturnType<typeof projects.get>) =>
@@ -1187,6 +1188,11 @@ app.get("/api/integrations", async (c) =>
       env: env.map((e) => ({ key: e.key, label: e.label, set: !!e.value, value: e.secret ? (e.value ? `${e.value.slice(0, 4)}…${e.value.slice(-4)}` : "") : e.value })),
     })),
     atlasWorkflows: atlasWorkflows(),
+    // BitBull's own tools, ticked per project like the rest (bots.ts projectUses)
+    builtIn: [
+      { id: "taostats", name: "Taostats", configured: taostatsReady(), blurb: "Bittensor network data, read-only, through BitBull's own tool (the key stays with BitBull)." },
+      { id: "everyframe", name: "EveryFrame Studio (SN117)", configured: everyframeState().connected, blurb: "AI video, image and speech generation from your Studio credits. Lookups run; anything that generates waits for your yes." },
+    ],
   }),
 );
 app.get("/api/integrations/status", async (c) => c.json({ integrations: await probeIntegrations() }));
