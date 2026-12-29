@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { VAULT_ONLY } from "./config.js";
 import { defaultModel, mainProvider, smallModel } from "./provider.js";
-import { asklinusModels, asklinusReady, asklinusState } from "./asklinus.js";
+import { asklinusLocked, asklinusModels, noteVaulted, asklinusReady, asklinusState } from "./asklinus.js";
 import { config, effectiveCathedralCap, githubTokenKind, paths, readFileOverrides, reloadConfig, settingSource, shellAllowed, writeOverrides, EDITABLE } from "./config.js";
 import { record } from "./activity.js";
 import { resetDitto } from "./ditto.js";
@@ -77,6 +77,8 @@ export async function updateSettings(values: Record<string, string | null>, opts
   }
   if (toFile) writeOverrides(cur);
   reloadConfig();
+  // asklinus.ts: remember (a flag, not the key) whether the AskLinus key is kept in the vault
+  if ("ASKLINUS_API_KEY" in values) noteVaulted();
   const changed = Object.keys(values);
   // a sign-in BitBull renews by itself: nothing else depends on it, and it isn't the owner's change to log
   if (opts.internal) return changed;
@@ -293,7 +295,8 @@ export async function status() {
     }
   // AskLinus: its model list answers only to a key it accepts
   let asklinus: { ok: boolean; configured: boolean; models?: number; error?: string };
-  if (!asklinusReady()) asklinus = { ok: false, configured: false, error: "No AskLinus key set" };
+  if (asklinusLocked()) asklinus = { ok: false, configured: true, error: "Your AskLinus key is saved but locked (stored keys lock on every restart). Unlock them and AskLinus is back in every model list." };
+  else if (!asklinusReady()) asklinus = { ok: false, configured: false, error: "No AskLinus key set" };
   else {
     const list = await withTimeout(asklinusModels(true), 15000, "AskLinus model list").catch(() => []);
     const st = asklinusState();

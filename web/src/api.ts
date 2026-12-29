@@ -531,7 +531,7 @@ export interface AppConfig {
   /** what a fresh install still needs (absent on older servers) */
   setup?: { saygm: boolean; ditto: boolean }
   /** which model providers have a key, and which is the main one (absent on older servers) */
-  providers?: { main: ProviderId; saygm: boolean; asklinus: boolean; asklinusModel: string; /** saved, but locked in the vault until it is unlocked */ locked?: ProviderId[] }
+  providers?: { main: ProviderId; saygm: boolean; asklinus: boolean; asklinusModel: string; /** saved, but locked in the vault until it is unlocked */ locked?: ProviderId[]; /** an AskLinus key is saved and locked: its model is missing until Unlock */ asklinusLocked?: boolean }
   /** what this BitBull was built from (absent when it wasn't deployed by the scripts) */
   build?: { branch?: string; commit?: string; dirty?: boolean; stack?: string; startedAt?: number }
 }

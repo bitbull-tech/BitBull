@@ -49,6 +49,11 @@ const valueOf = (m: Model, k: Key, usage?: Map<string, ModelUsage>): string | nu
 }
 
 export function ModelsDialog({ models, current, onPick, onClose }: { models: Model[]; current?: string; onPick?: (id: string) => void; onClose: () => void }) {
+  // an AskLinus key that is saved but locked: say so here, where its model would otherwise just be missing
+  const [linusLocked, setLinusLocked] = useState(false)
+  useEffect(() => {
+    void api.config().then((c) => setLinusLocked(!!c.providers?.asklinusLocked), () => {})
+  }, [models.length])
   const [q, setQ] = useState('')
   const [sort, setSort] = useState<{ key: Key; dir: 1 | -1 }>({ key: 'name', dir: 1 })
   const [only, setOnly] = useState<{ tools: boolean; vision: boolean; tee: boolean }>({ tools: false, vision: false, tee: false })
@@ -151,6 +156,11 @@ export function ModelsDialog({ models, current, onPick, onClose }: { models: Mod
             <IconX />
           </button>
         </header>
+        {linusLocked && (
+          <p className="models-note small">
+            <b>AskLinus:</b> not listed, because its key is saved but locked. Stored keys lock every time BitBull restarts: press Unlock in the bar at the top of BitBull and AskLinus is back here and in every model picker.
+          </p>
+        )}
         {router && dittoCount === 0 && (
           <p className="models-note small">
             <b>Ditto Router:</b>{' '}

@@ -61,6 +61,7 @@ import { createImported, EXPORT_PROMPT, parseExport } from "./botImport.js";
 import { ensureChief } from "./botTeam.js";
 import { dittoCommand, dittoGuarded, setDittoWrite } from "./dittoMode.js";
 import { taostatsReady } from "./taostats.js";
+import { asklinusLocked } from "./asklinus.js";
 import { anyProvider, ASKLINUS_PREFIX, defaultModel, mainProvider } from "./provider.js";
 import { EveryframeError, everyframeCallback, decideEveryframe, disconnectEveryframe, everyframeState, finishEveryframe, startEveryframe } from "./everyframe.js";
 import { DiscordError, addOwnerChannel, addOwnerServer, discordAvailable, discordState, dropOwnerChannels, removeDiscord, removeOwnerChannel, setDiscordToken, setWatched } from "./discord.js";
@@ -166,6 +167,8 @@ app.get("/api/config", async (c) =>
       // Stored keys are locked (they lock on every restart), so a provider with no key may only be waiting
       // for Unlock: a locked vault doesn't say what it holds. The switch says so instead of just refusing.
       locked: vaultExists() && !vaultUnlocked() ? [...(config.saygm.apiKey ? [] : ["saygm"]), ...(config.asklinus.apiKey ? [] : ["asklinus"])] : [],
+      // known for certain: an AskLinus key is saved and locked (asklinus.ts), so its model is missing from every list until Unlock
+      asklinusLocked: asklinusLocked(),
     },
     ditto: {
       enabled: dittoEnabled(),
@@ -1462,7 +1465,7 @@ function migrateSecretsIntoVault(): string[] {
 app.get("/api/vault", (c) => {
   migrateSecretsIntoVault();
   // `waiting`: what is switched off until the vault is unlocked, in words for the "stored keys are locked" bar
-  return c.json({ unlocked: vaultUnlocked(), exists: vaultExists(), keys: vaultKeys(), file: vaultFile(), waiting: telegramState().waiting === "vault" ? ["Telegram"] : [] });
+  return c.json({ unlocked: vaultUnlocked(), exists: vaultExists(), keys: vaultKeys(), file: vaultFile(), waiting: [...(telegramState().waiting === "vault" ? ["Telegram"] : []), ...(asklinusLocked() ? ["AskLinus"] : [])] });
 });
 app.post("/api/vault/unlock", async (c) => {
   const body = z.object({ key: z.string().min(64).max(64) }).parse(await c.req.json());

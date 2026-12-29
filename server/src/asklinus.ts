@@ -17,6 +17,8 @@
  */
 import { config } from "./config.js";
 import { addBuiltIn } from "./egress.js";
+import { db } from "./db.js";
+import { vaultExists, vaultUnlocked, vaultValues } from "./vault.js";
 import { ASKLINUS_PREFIX } from "./provider.js";
 
 const host = () => {
@@ -30,6 +32,33 @@ const host = () => {
 addBuiltIn(() => (config.asklinus.apiKey && host() ? [{ host: host(), why: "AskLinus (model provider)" }] : []));
 
 export const asklinusReady = () => !!config.asklinus.apiKey;
+
+/**
+ * Is an AskLinus key saved but out of reach? Keys saved in Settings live in the vault, which locks
+ * on every restart and doesn't say what it holds while locked. So BitBull notes (a flag, never the
+ * key) that the AskLinus key is kept there, and can then say "AskLinus is off until you unlock"
+ * instead of AskLinus silently vanishing from every model list after a deploy.
+ */
+const VAULTED = "asklinus_key_vaulted";
+export function noteVaulted() {
+  try {
+    if (!vaultUnlocked()) return;
+    const kept = !!vaultValues().ASKLINUS_API_KEY;
+    const row = db.prepare("SELECT value FROM meta WHERE key = ?").get(VAULTED) as { value?: string } | undefined;
+    if ((row?.value === "1") !== kept) db.prepare("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(VAULTED, kept ? "1" : "0");
+  } catch {
+    /* a note only */
+  }
+}
+export function asklinusLocked(): boolean {
+  noteVaulted();
+  if (config.asklinus.apiKey || !vaultExists() || vaultUnlocked()) return false;
+  try {
+    return (db.prepare("SELECT value FROM meta WHERE key = ?").get(VAULTED) as { value?: string } | undefined)?.value === "1";
+  } catch {
+    return false;
+  }
+}
 /** Where the Claude Agent SDK is pointed: the Anthropic-style base, without /v1. */
 export const asklinusAnthropicBase = () => config.asklinus.anthropicBaseUrl || new URL(config.asklinus.baseUrl).origin;
 const auth = () => ({ authorization: `Bearer ${config.asklinus.apiKey}`, accept: "application/json" });
@@ -49,7 +78,7 @@ export interface AsklinusModel {
 }
 let models: { at: number; key: string; list: AsklinusModel[] } | null = null;
 let lastError: string | null = null;
-export const asklinusState = () => ({ configured: asklinusReady(), count: asklinusReady() ? (models?.list.length ?? 0) : 0, error: asklinusReady() ? lastError : null });
+export const asklinusState = () => ({ configured: asklinusReady(), locked: asklinusLocked(), count: asklinusReady() ? (models?.list.length ?? 0) : 0, error: asklinusReady() ? lastError : null });
 
 const pretty = (id: string) => (id === "asklinus" ? "AskLinus (auto-routing)" : `AskLinus · ${id}`);
 

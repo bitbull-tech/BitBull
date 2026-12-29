@@ -107,3 +107,28 @@ test("its key usage is read as today's spend, and as a balance only when it stat
   assert.deepEqual(B.readAsklinusUsage({ requests: 3, limits: { rpm: 30 } }), {});
   assert.equal(config.asklinus.apiKey, KEY);
 });
+
+test("a key saved in the vault is reported as locked after a restart, not as missing", async () => {
+  const V = await import("./vault.js");
+  V.configureVault(path.join(process.env.DATA_DIR!, "vault.json"));
+  V.unlockVault("cd".repeat(32));
+  set({ ASKLINUS_API_KEY: "" });
+  assert.equal(A.asklinusLocked(), false, "nothing saved: nothing is locked");
+  V.vaultSet("ASKLINUS_API_KEY", KEY);
+  reloadConfig();
+  assert.equal(config.asklinus.apiKey, KEY);
+  assert.equal(A.asklinusLocked(), false, "saved and readable");
+  V.lockVault(); // what every restart does
+  reloadConfig();
+  assert.equal(config.asklinus.apiKey, "");
+  assert.equal(A.asklinusLocked(), true, "saved, but out of reach until Unlock");
+  assert.equal(A.asklinusState().locked, true);
+  V.unlockVault("cd".repeat(32));
+  reloadConfig();
+  assert.equal(A.asklinusLocked(), false);
+  V.vaultSet("ASKLINUS_API_KEY", null);
+  reloadConfig();
+  A.noteVaulted(); // as saving the setting does (settings.ts)
+  V.lockVault();
+  assert.equal(A.asklinusLocked(), false, "removed: no longer reported");
+});

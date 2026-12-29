@@ -67,7 +67,7 @@ export function ProviderSwitch({ onChanged, compact }: { onChanged?: () => void;
               onClick={() => void choose(p)}
             >
               {PROVIDER_NAME[p]}
-              {!prov[p] && <span className="provider-nokey"> · {prov.locked?.includes(p) ? 'locked' : 'no key'}</span>}
+              {!prov[p] && <span className="provider-nokey"> · {(p === 'asklinus' && prov.asklinusLocked) || prov.locked?.includes(p) ? 'locked' : 'no key'}</span>}
             </button>
           ))}
         </div>
