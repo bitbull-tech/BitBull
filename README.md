@@ -1,7 +1,8 @@
 # BitBull — The Bittensor Builder
 
 A personal agent on top of **[SayGM](https://saygm.com/r/17swtkpu)** (one key, many models, switch
-any time), with **[Ditto](https://heyditto.ai)** as long-term memory, two pluggable agent
+any time) or **[AskLinus](https://asklinus.ai)** (one key, and it picks the model for each request),
+with **[Ditto](https://heyditto.ai)** as long-term memory, two pluggable agent
 engines (**OpenCode** and the **Claude Agent SDK**) and its own web UI.
 
 - Chat UI with streaming, tool-call view, browser tools, per-message model switching
@@ -260,7 +261,7 @@ starts BitBull, installs the **BitBull app** from the latest release into Applic
 it, signed in (BitBull in its own window, with a menu-bar icon). If the app can't be downloaded
 it opens in your browser instead, also signed in; `-- --browser` after the command skips the app. It asks nothing, except your Mac
 password once if Homebrew has to be installed. BitBull's first screen then asks for the two things
-only you have: your SayGM key (pasted there) and Ditto (a sign-in, nothing to copy). Run it again
+only you have: a model provider (Connect with SayGM, or paste a SayGM or AskLinus key) and Ditto (a sign-in, nothing to copy). Run it again
 to update; it keeps your settings.
 
 ```bash
@@ -319,6 +320,38 @@ COMPOSE_FILE=docker-compose.yml:docker-compose.dev.yml docker compose up -d --bu
 
 State lives in `./data` (or `BITBULL_DATA_DIR`). Put it behind HTTPS (Caddy, nginx or a
 Cloudflare Tunnel) before exposing it: the agent can run shell commands in its workspace.
+
+## Model providers: SayGM and AskLinus
+
+BitBull gets its models from a provider. There are two, and you can set up either or both:
+
+- **SayGM**: one key, a catalogue of models with live prices, and you pick the model for each
+  chat. Connect with SayGM (below) or paste a key.
+- **AskLinus** ([asklinus.ai](https://asklinus.ai)): one key and one model, `asklinus`. AskLinus
+  sends each request to the model that fits it, so there is nothing to pick. Paste a key from
+  asklinus.ai → Account → API keys (it starts `jmk_`) on the first screen or under Settings →
+  Integrations → AskLinus. The key is kept like any other (the vault when it is unlocked), and
+  BitBull's network rules open `asklinus.ai` only while there is a key.
+
+**In every project.** Once a provider has a key, its models are in every model picker: chats,
+projects, bots, schedules and the Pound. AskLinus shows as *AskLinus (auto-routing)*.
+
+**The main provider.** Settings → Configuration → Model provider (and the top of **Usage**) has
+one switch, SayGM / AskLinus. The provider you choose is the one new chats start on, the one
+titles and other background work run on, and the one whose balance is shown beside the switch
+and named in the status line at the bottom of the sidebar. Chats already open keep their model,
+and both providers stay in every picker. With only one key, that provider is the main one.
+
+**Balance.** SayGM gives a key its balance, so BitBull shows it. AskLinus keeps the balance on
+your account page and gives a key what it **spent today** and its limits, so that is what BitBull
+shows for AskLinus, with a note saying so; if AskLinus's answer carries a balance, it is shown.
+
+**What differs on AskLinus.** It publishes no per-token prices, so the model picker and the
+Models view show no rate for it, and Usage counts its replies but not their cost. "Which model
+for this?" and "Is it BitBull or SayGM?" work from SayGM's catalogue and are not offered for
+AskLinus. Voice listening uses a Gemini model on SayGM, so with AskLinus alone the browser's own
+speech recognition is used. AskLinus runs on the OpenCode engine; the Claude Agent SDK engine is
+offered only if AskLinus answers on an Anthropic-style endpoint, which BitBull checks at no cost.
 
 ## Connect with SayGM
 
@@ -486,11 +519,14 @@ was said and what was pasted, not only titles, and shows the matching words unde
 
 The bar-chart button at the bottom of the sidebar opens **Usage**: estimated spend per day (hover
 a day to see which models it went on) and per model, with replies and tokens, over 7, 30 or 90
-days. The figures are BitBull's own estimates from SayGM's live prices at the time of each
-reply; your SayGM usage page is the bill.
+days. The figures are BitBull's own estimates from the provider's live per-token prices at the time of
+each reply; your provider's account page is the bill. AskLinus has no per-token prices, so its
+replies are counted but not costed.
 
-At the top are your balances, read with the keys BitBull already holds (nothing to sign in to):
-your **SayGM balance**, and for **Ditto Router** what BitBull's endpoint spent in the last 30
+At the top is the **main provider** switch (SayGM / AskLinus) with that provider's balance, read
+with the key BitBull already holds (nothing to sign in to): your **SayGM balance**, or for
+AskLinus what the key spent today. Flipping the switch changes the main provider and shows the
+other one's. Below it, for **Ditto Router**, what BitBull's endpoint spent in the last 30
 days and what is left under its spend cap if it has one. Ditto has no call for an account's
 credit balance, so that isn't shown. **Refresh balances** asks again; otherwise they are kept
 for a minute.
@@ -1261,7 +1297,7 @@ says why (renamed or private repository, not on the network allowlist) instead o
 
 ## Ditto Router and Ditto Review
 
-Ditto Router is a second model gateway **next to SayGM, not instead of it**. Settings →
+Ditto Router is another model gateway **next to your main provider (SayGM or AskLinus), not instead of it**. Settings →
 Integrations → Ditto → **Connect Ditto**: one sign-in creates two Ditto Router endpoints (chats
 with memory and your connected apps; a review one with neither, for plan mode and QA Hound) and
 saves their keys. The endpoint's models join every model picker next to SayGM's, tagged *Ditto

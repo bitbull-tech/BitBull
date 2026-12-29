@@ -35,6 +35,10 @@ export const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(ROOT, "da
  */
 export const EDITABLE: Record<string, { options?: string[] }> = {
   SAYGM_API_KEY: {},
+  // AskLinus (asklinus.ai), the other model provider (provider.ts); its URL stays .env-only
+  ASKLINUS_API_KEY: {},
+  // Which provider new chats and background work default to, and whose balance the header shows
+  MODEL_PROVIDER: { options: ["saygm", "asklinus"] },
   DITTO_API_KEY: {},
   DITTO_ARCHIVE: { options: ["turn", "off"] },
   // The app owner's own Ditto referral code, for the public signup link in Settings
@@ -198,6 +202,22 @@ function buildConfig() {
     ref: env("SAYGM_REF", "17swtkpu").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40),
     /** the sign-in BitBull holds (JSON: account tokens, scopes, email); set by Connect with SayGM */
     oauth: env("SAYGM_OAUTH", ""),
+  },
+
+  /**
+   * AskLinus (asklinus.ai): an OpenAI-compatible gateway with one model id that routes each
+   * request to the model that fits it. A second provider next to SayGM (provider.ts, asklinus.ts).
+   */
+  asklinus: {
+    apiKey: env("ASKLINUS_API_KEY", ""),
+    /** OpenAI-compatible base: /models, /chat/completions, /key/usage */
+    baseUrl: env("ASKLINUS_BASE_URL", "https://asklinus.ai/v1").replace(/\/+$/, ""),
+    /** Anthropic-compatible base WITHOUT /v1, for the Claude Agent SDK engine. Empty = the base URL's origin. */
+    anthropicBaseUrl: env("ASKLINUS_ANTHROPIC_BASE_URL", "").replace(/\/+$/, ""),
+    /** its routing model's id */
+    model: env("ASKLINUS_MODEL", "asklinus").replace(/[^A-Za-z0-9._:-]/g, "").slice(0, 80) || "asklinus",
+    /** MODEL_PROVIDER=asklinus: the owner made it the main provider */
+    main: env("MODEL_PROVIDER", "saygm") === "asklinus",
   },
 
   /** Talking to BitBull (docs/VOICE.md): Piper speaks inside the container, a Gemini model on SayGM listens. */
@@ -481,7 +501,7 @@ export function assertConfig() {
   const problems: string[] = [];
   // No SayGM key is not fatal: a fresh install starts without one and the first screen asks for
   // it (web/src/FirstRun.tsx), so installing needs no keys typed into a terminal or a file.
-  if (!config.saygm.apiKey) console.warn("[config] No SAYGM_API_KEY yet: add it on BitBull's first screen or in Settings → Integrations → SayGM.");
+  if (!config.saygm.apiKey && !config.asklinus.apiKey) console.warn("[config] No model provider key yet (SayGM or AskLinus): add one on BitBull's first screen or in Settings → Integrations.");
   if (!config.appToken && !config.allowNoAuth)
     problems.push("APP_TOKEN is not set (or set ALLOW_NO_AUTH=true for local-only use)");
   const loopback = ["127.0.0.1", "localhost", "::1"].includes(config.host); // "::" and 0.0.0.0 are any-address, never loopback

@@ -1886,3 +1886,8 @@ a.btn { text-decoration: none; color: var(--text); }
 .mail-code { font-family: var(--mono); font-size: 16px; font-weight: 700; letter-spacing: 0.08em; padding: 3px 8px; border-radius: 6px; background: var(--code-bg); color: var(--text); user-select: all; }
 .md .md-action { display: inline-flex; vertical-align: baseline; margin: 0 2px; }
 .bots-tile-model { font-family: var(--mono); font-size: 11px !important; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block !important; -webkit-line-clamp: unset !important; }
+.provider-switch { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 0; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); background: var(--accent-soft); border-radius: 10px; padding: 10px 12px; }
+.provider-switch-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.provider-balance { display: flex; flex-direction: column; gap: 2px; }
+.provider-balance strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+.cfg-group > .provider-switch { margin-top: 4px; }

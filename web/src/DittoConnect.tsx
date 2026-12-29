@@ -71,7 +71,7 @@ export function DittoConnect({ ditto, onConnected }: { ditto: AppConfig['ditto']
         </p>
       )}
       {state.status === 'waiting' && <LinkFallback url={state.url} what="Approve in Ditto" />}
-      {state.status === 'connected' && <p className="small">Connected: your Ditto Router models are in every model picker next to SayGM's, and your Ditto memory and connected apps are the agent's tools. Your default model hasn't changed; pick a Ditto Router model in any chat, or make one the default under Configuration.</p>}
+      {state.status === 'connected' && <p className="small">Connected: your Ditto Router models are in every model picker next to your other providers', and your Ditto memory and connected apps are the agent's tools. Your default model hasn't changed; pick a Ditto Router model in any chat, or make one the default under Configuration.</p>}
       {state.status === 'error' && <p className="small lv-error-text">{state.message}</p>}
       {ditto.enabled && state.status !== 'waiting' && <ProviderKeys onReconnect={() => void connect()} />}
     </div>

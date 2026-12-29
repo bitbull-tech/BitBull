@@ -39,7 +39,7 @@ now** re-runs the seed (safe: it merges). This is the right way to bring importe
 memory, since a chat can only read its own project's workspace.
 
 ## Ditto Router and Ditto Review
-Ditto Router is a second model gateway **next to SayGM, not instead of it**. Settings →
+Ditto Router is another model gateway **next to your main provider (SayGM or AskLinus), not instead of it**. Settings →
 Integrations → Ditto → **Connect Ditto**: one sign-in creates two Ditto Router endpoints (chats
 with memory and your connected apps; a review one with neither, for plan mode and QA Hound) and
 saves their keys. The endpoint's models join every model picker next to SayGM's, tagged *Ditto

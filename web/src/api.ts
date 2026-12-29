@@ -293,8 +293,8 @@ export interface Model {
   name: string
   family: 'anthropic' | 'openai' | 'google' | 'open' | 'other'
   api: 'anthropic' | 'responses' | 'google' | 'chat'
-  /** Served by Ditto Router (id `ditto-router/…`) instead of SayGM */
-  gateway?: 'ditto-router'
+  /** Served by Ditto Router (id `ditto-router/…`) or AskLinus (id `asklinus/…`) instead of SayGM */
+  gateway?: 'ditto-router' | 'asklinus'
   provider?: string
   tier?: string
   confidential?: boolean
@@ -375,6 +375,8 @@ export interface StoredFile {
 
 export interface Status {
   saygm: { ok: boolean; models?: number; ms?: number; error?: string }
+  asklinus?: { ok: boolean; configured: boolean; models?: number; error?: string }
+  main?: ProviderId
   ditto: { ok: boolean; tools?: number; error?: string }
   storage?: { ok: boolean; configured: boolean; detail: string; stored?: number; pending?: number; failed?: number; bytes?: number }
   skills: { name: string; description: string }[]
@@ -462,8 +464,13 @@ export interface Balance {
   amount?: number
   note?: string
 }
+export type ProviderId = 'saygm' | 'asklinus'
 export interface Balances {
   saygm: Balance
+  /** a balance when AskLinus states one, and what the key spent today (UTC) */
+  asklinus: Balance & { spentToday?: number }
+  /** the main provider (server/src/provider.ts) */
+  main: ProviderId
   ditto: Balance & { spent30d?: number; capRemaining?: number }
   checkedAt: number
 }
@@ -523,6 +530,8 @@ export interface AppConfig {
   ditto: { enabled: boolean; archive: string; router: boolean; signupUrl: string; connectionsUrl: string }
   /** what a fresh install still needs (absent on older servers) */
   setup?: { saygm: boolean; ditto: boolean }
+  /** which model providers have a key, and which is the main one (absent on older servers) */
+  providers?: { main: ProviderId; saygm: boolean; asklinus: boolean; asklinusModel: string }
   /** what this BitBull was built from (absent when it wasn't deployed by the scripts) */
   build?: { branch?: string; commit?: string; dirty?: boolean; stack?: string; startedAt?: number }
 }

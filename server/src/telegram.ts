@@ -26,6 +26,7 @@
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import { record } from "./activity.js";
 import { config } from "./config.js";
+import { defaultModel } from "./provider.js";
 import { db, sessions } from "./db.js";
 import { chatModels, type ModelInfo } from "./models.js";
 import { botModel } from "./bots.js";
@@ -297,7 +298,7 @@ function chatSession(fresh = false) {
   // a fresh chat keeps the model you chose for the last one
   // Telegram talks to the Alpha Dog (botTeam.ts): the Chief of Staff, which hands jobs to the bots.
   // Its chats are on OpenCode like every bot's.
-  const s = sessions.create({ title: "Telegram", engine: "opencode", model: botModel(ensureChief()) ?? existing?.model ?? config.agent.defaultModel, projectId: ensureChief() });
+  const s = sessions.create({ title: "Telegram", engine: "opencode", model: botModel(ensureChief()) ?? existing?.model ?? defaultModel(), projectId: ensureChief() });
   meta.set(SESSION_KEY, s.id);
   return s;
 }

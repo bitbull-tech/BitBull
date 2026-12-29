@@ -94,11 +94,14 @@ was said and what was pasted, not only titles, and shows the matching words unde
 ## Usage
 The bar-chart button at the bottom of the sidebar opens **Usage**: estimated spend per day (hover
 a day to see which models it went on) and per model, with replies and tokens, over 7, 30 or 90
-days. The figures are BitBull's own estimates from SayGM's live prices at the time of each
-reply; your SayGM usage page is the bill.
+days. The figures are BitBull's own estimates from the provider's live per-token prices at the time of
+each reply; your provider's account page is the bill. AskLinus has no per-token prices, so its
+replies are counted but not costed.
 
-At the top are your balances, read with the keys BitBull already holds (nothing to sign in to):
-your **SayGM balance**, and for **Ditto Router** what BitBull's endpoint spent in the last 30
+At the top is the **main provider** switch (SayGM / AskLinus) with that provider's balance, read
+with the key BitBull already holds (nothing to sign in to): your **SayGM balance**, or for
+AskLinus what the key spent today. Flipping the switch changes the main provider and shows the
+other one's. Below it, for **Ditto Router**, what BitBull's endpoint spent in the last 30
 days and what is left under its spend cap if it has one. Ditto has no call for an account's
 credit balance, so that isn't shown. **Refresh balances** asks again; otherwise they are kept
 for a minute.

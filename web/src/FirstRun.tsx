@@ -9,8 +9,10 @@ import { IconCheck } from './icons'
  * "Finish setting up", shown above the chat on a fresh install until both are done. BitBull
  * starts without keys, so installing never asks for one in a terminal or a file:
  *
- *  1. SayGM (models): Connect with SayGM, a sign-in (or sign-up) in the browser that gives
- *     BitBull its own key; or paste a key, saved like any key in Settings (the vault when unlocked).
+ *  1. Models, from either provider (one is enough; the other can be added in Settings later):
+ *     SayGM: Connect with SayGM, a sign-in (or sign-up) in the browser that gives BitBull its
+ *     own key; or paste a key, saved like any key in Settings (the vault when unlocked).
+ *     AskLinus: paste a key from asklinus.ai. It picks the model for each request itself.
  *  2. Ditto (memory): Connect Ditto, a sign-in in the browser with no key to copy.
  */
 export function FirstRun({ cfg, onSaygmReady }: { cfg: AppConfig; onSaygmReady: () => void }) {
@@ -22,6 +24,9 @@ export function FirstRun({ cfg, onSaygmReady }: { cfg: AppConfig; onSaygmReady: 
   const [later, setLater] = useState(false)
   const [sg, setSg] = useState<SaygmConnectState | null>(null)
   const [paste, setPaste] = useState(false)
+  // which provider this step is setting up
+  const [prov, setProv] = useState<'saygm' | 'asklinus'>('saygm')
+  const [done, setDone] = useState<'saygm' | 'asklinus'>(cfg.providers?.main ?? 'saygm')
   // Connect is offered when this BitBull has a client id; otherwise (or if you prefer) paste a key
   const canConnect = !!sg?.available
   const signup = sg?.signupUrl ?? 'https://saygm.com'
@@ -32,7 +37,30 @@ export function FirstRun({ cfg, onSaygmReady }: { cfg: AppConfig; onSaygmReady: 
     const v = key.trim()
     if (!v) return
     if (/\s|["'“”]/.test(v) || v.length < 12) {
-      setMsg("That doesn't look like a whole key (no spaces or quotes). Copy it again from SayGM.")
+      setMsg(`That doesn't look like a whole key (no spaces or quotes). Copy it again from ${prov === 'asklinus' ? 'AskLinus' : 'SayGM'}.`)
+      return
+    }
+    if (prov === 'asklinus') {
+      setBusy(true)
+      setMsg(null)
+      try {
+        await api.updateSettings({ ASKLINUS_API_KEY: v })
+        // the key is only kept if AskLinus accepts it
+        const status = await api.status()
+        if (!status.asklinus?.ok) {
+          await api.updateSettings({ ASKLINUS_API_KEY: null })
+          setMsg(`AskLinus didn't accept that key${status.asklinus?.error ? ` (${status.asklinus.error.slice(0, 120)})` : ''}. Check it and try again.`)
+          return
+        }
+        setKey('')
+        setDone('asklinus')
+        setSaygm(true)
+        onSaygmReady()
+      } catch (e) {
+        setMsg(e instanceof Error ? e.message.replace(/^\d+ /, '') : String(e))
+      } finally {
+        setBusy(false)
+      }
       return
     }
     setBusy(true)
@@ -67,11 +95,50 @@ export function FirstRun({ cfg, onSaygmReady }: { cfg: AppConfig; onSaygmReady: 
       <div className={`firstrun-step ${saygm ? 'done' : ''}`}>
         <span className="firstrun-n">{saygm ? <IconCheck size={14} /> : '1'}</span>
         <div className="firstrun-main">
-          <b>Models: SayGM</b>
+          <b>Models: {saygm ? (done === 'asklinus' ? 'AskLinus' : 'SayGM') : 'SayGM or AskLinus'}</b>
           {saygm ? (
             <span className="muted small">Connected.</span>
           ) : (
             <>
+              <div className="seg mini" role="radiogroup" aria-label="Model provider to set up">
+                <button type="button" role="radio" aria-checked={prov === 'saygm'} className={prov === 'saygm' ? 'on' : ''} onClick={() => (setProv('saygm'), setMsg(null), setKey(''))}>
+                  SayGM
+                </button>
+                <button type="button" role="radio" aria-checked={prov === 'asklinus'} className={prov === 'asklinus' ? 'on' : ''} onClick={() => (setProv('asklinus'), setMsg(null), setKey(''))}>
+                  AskLinus
+                </button>
+              </div>
+              <span className="muted small">
+                {prov === 'saygm'
+                  ? 'One key for a whole catalogue of models: you pick the model for each chat.'
+                  : 'One key and one model: AskLinus sends each request to the model that fits it.'}{' '}
+                One provider is enough to start; you can add the other under Settings → Integrations.
+              </span>
+              {prov === 'asklinus' ? (
+                <>
+                  <span className="muted small">
+                    <a href="https://asklinus.ai/account/#keys" target="_blank" rel="noreferrer">
+                      Get a key at asklinus.ai
+                    </a>{' '}
+                    (Account → API keys), then paste it here.
+                  </span>
+                  <form
+                    className="firstrun-key"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      void saveKey()
+                    }}
+                  >
+                    <input type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} placeholder="Paste your AskLinus key" aria-label="AskLinus key" />
+                    <button className="btn sm" type="submit" disabled={!key.trim() || busy}>
+                      {busy ? 'Checking…' : 'Save'}
+                    </button>
+                  </form>
+                  {msg && <span className="small lv-error-text">{msg}</span>}
+                  <LinkFallback url="https://asklinus.ai/account/#keys" what="the AskLinus link" />
+                </>
+              ) : (
+                <>
               <SaygmConnect
                 compact
                 onState={setSg}
@@ -88,7 +155,6 @@ export function FirstRun({ cfg, onSaygmReady }: { cfg: AppConfig; onSaygmReady: 
               {(!canConnect || paste) && (
                 <>
               <span className="muted small">
-                One key for every AI model.{' '}
                 <a href={signup} target="_blank" rel="noreferrer">
                   Get a key at saygm.com
                 </a>
@@ -116,6 +182,8 @@ export function FirstRun({ cfg, onSaygmReady }: { cfg: AppConfig; onSaygmReady: 
               </form>
               {msg && <span className="small lv-error-text">{msg}</span>}
               <LinkFallback url={signup} what="the SayGM link" />
+                </>
+              )}
                 </>
               )}
             </>

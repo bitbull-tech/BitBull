@@ -6,6 +6,8 @@ import { bitbullMcpServer } from "../mcp.js";
 import { LINKS_ROOT, linksAvailable } from "../links.js";
 import type { AgentEngine, AgentEvent, RunInput } from "./types.js";
 import { chatModels, routerRefusal, type ModelInfo } from "../models.js";
+import { asklinusAnthropicBase, messagesServed } from "../asklinus.js";
+import { asklinusModelId, smallModel as mainSmallModel } from "../provider.js";
 import { reviewModelId, ROUTER_HEADERS, ROUTER_SESSION_HEADER, routerBackground, routerBaseUrl, routerMcpServers, routerModelId, routerReview } from "../router.js";
 
 /**
@@ -19,7 +21,7 @@ export function cleanEnv(): Record<string, string> {
     if (v === undefined) continue;
     if (/^(ANTHROPIC_|CLAUDE_CODE_|CLAUDE_CONFIG_DIR$|CLAUDECODE$|CLAUDE_AGENT_)/.test(k)) continue;
     // BitBull's own credentials: the CLI gets MCP auth in its config, not from env, and its shell shouldn't see them
-    if (/^(SAYGM_API_KEY|DITTO_API_KEY|DITTO_ROUTER_KEY|DITTO_ROUTER_REVIEW_KEY|APP_TOKEN|ATLAS_API_KEY|TELEGRAM_BOT_TOKEN|LEADPOET_OAUTH|SAYGM_OAUTH|CATHEDRAL_.*|HIPPIUS_.*|OPENCODE_CONFIG_CONTENT)$/.test(k)) continue;
+    if (/^(SAYGM_API_KEY|ASKLINUS_API_KEY|DITTO_API_KEY|DITTO_ROUTER_KEY|DITTO_ROUTER_REVIEW_KEY|APP_TOKEN|ATLAS_API_KEY|TELEGRAM_BOT_TOKEN|LEADPOET_OAUTH|SAYGM_OAUTH|CATHEDRAL_.*|HIPPIUS_.*|OPENCODE_CONFIG_CONTENT)$/.test(k)) continue;
     out[k] = v;
   }
   return out;
@@ -40,9 +42,15 @@ export const claudeEngine: AgentEngine = {
     const viaRouter = routerModelId(input.model) !== null;
     // One gateway per turn. SayGM's Anthropic API serves its Claude models; the Router's
     // translates, so every Router model runs here.
-    const runsHere = (x: ModelInfo | undefined): x is ModelInfo => !!x && (x.gateway === "ditto-router" ? viaRouter : !viaRouter && x.api === "anthropic");
+    // AskLinus: the whole turn goes to AskLinus's Anthropic-style endpoint, if it has one (asklinus.ts asks, at no cost)
+    const viaLinus = asklinusModelId(input.model) !== null;
+    const runsHere = (x: ModelInfo | undefined): x is ModelInfo =>
+      !!x && (x.gateway === "ditto-router" ? viaRouter : x.gateway === "asklinus" ? viaLinus : !viaRouter && !viaLinus && x.api === "anthropic");
     const refusal =
       routerRefusal(input.model, m, input.plan) ??
+      (viaLinus && (await messagesServed()) === false
+        ? "AskLinus doesn't serve the Anthropic-style API the Claude Agent SDK engine needs (it answered 404 there), so this model runs on OpenCode only. Start an OpenCode chat for it."
+        : null) ??
       (m && !runsHere(m) ? `${input.model} isn't served on SayGM's Anthropic API, so the Claude Agent SDK engine can't use it. Start an OpenCode chat for this model.` : null);
     if (refusal) {
       yield { type: "error", message: refusal };
@@ -66,17 +74,22 @@ export const claudeEngine: AgentEngine = {
           ANTHROPIC_CUSTOM_HEADERS: Object.entries(routerHeaders).map(([k, v]) => `${k}: ${v}`).join("\n"),
           CLAUDE_CODE_GATEWAY_HINT_HEADERS: "1",
         }
-      : {
+      : viaLinus
+        ? { ANTHROPIC_BASE_URL: asklinusAnthropicBase(), ANTHROPIC_AUTH_TOKEN: config.asklinus.apiKey }
+        : {
           ANTHROPIC_BASE_URL: config.saygm.anthropicBaseUrl,
           ...(config.saygm.anthropicAuth === "bearer" ? { ANTHROPIC_AUTH_TOKEN: config.saygm.apiKey } : { ANTHROPIC_API_KEY: config.saygm.apiKey }),
         };
     // the id the gateway knows a model by (on the review endpoint in plan mode)
     const gatewayId = (x: { id: string; endpoint?: boolean }) => {
       const routerId = routerModelId(x.id);
+      const linusId = asklinusModelId(x.id);
+      if (linusId !== null) return linusId;
       return routerId === null ? x.id : input.plan ? reviewModelId({ id: routerId, endpoint: x.endpoint }) : routerId;
     };
     const model = gatewayId(m ?? { id: input.model });
-    const smallModel = !viaRouter ? config.agent.smallModel : input.plan ? model : (routerBackground()?.model ?? model);
+    // background calls stay on the turn's own gateway: AskLinus has one model, SayGM its small one
+    const smallModel = viaLinus ? model : !viaRouter ? (asklinusModelId(mainSmallModel()) === null ? mainSmallModel() : config.agent.smallModel) : input.plan ? model : (routerBackground()?.model ?? model);
 
     // Subagents (reviewer, challenger, …) via the SDK's Task/Agent tool; others inherit the chat's model
     const agents = Object.fromEntries(

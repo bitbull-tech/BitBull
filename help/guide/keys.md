@@ -1,3 +1,34 @@
+## Model providers: SayGM and AskLinus
+BitBull gets its models from a provider. There are two, and you can set up either or both:
+
+- **SayGM**: one key, a catalogue of models with live prices, and you pick the model for each
+  chat. Connect with SayGM (below) or paste a key.
+- **AskLinus** ([asklinus.ai](https://asklinus.ai)): one key and one model, `asklinus`. AskLinus
+  sends each request to the model that fits it, so there is nothing to pick. Paste a key from
+  asklinus.ai → Account → API keys (it starts `jmk_`) on the first screen or under Settings →
+  Integrations → AskLinus. The key is kept like any other (the vault when it is unlocked), and
+  BitBull's network rules open `asklinus.ai` only while there is a key.
+
+**In every project.** Once a provider has a key, its models are in every model picker: chats,
+projects, bots, schedules and the Pound. AskLinus shows as *AskLinus (auto-routing)*.
+
+**The main provider.** Settings → Configuration → Model provider (and the top of **Usage**) has
+one switch, SayGM / AskLinus. The provider you choose is the one new chats start on, the one
+titles and other background work run on, and the one whose balance is shown beside the switch
+and named in the status line at the bottom of the sidebar. Chats already open keep their model,
+and both providers stay in every picker. With only one key, that provider is the main one.
+
+**Balance.** SayGM gives a key its balance, so BitBull shows it. AskLinus keeps the balance on
+your account page and gives a key what it **spent today** and its limits, so that is what BitBull
+shows for AskLinus, with a note saying so; if AskLinus's answer carries a balance, it is shown.
+
+**What differs on AskLinus.** It publishes no per-token prices, so the model picker and the
+Models view show no rate for it, and Usage counts its replies but not their cost. "Which model
+for this?" and "Is it BitBull or SayGM?" work from SayGM's catalogue and are not offered for
+AskLinus. Voice listening uses a Gemini model on SayGM, so with AskLinus alone the browser's own
+speech recognition is used. AskLinus runs on the OpenCode engine; the Claude Agent SDK engine is
+offered only if AskLinus answers on an Anthropic-style endpoint, which BitBull checks at no cost.
+
 ## Connect with SayGM
 BitBull's first screen and Settings → Integrations → SayGM have **Connect with SayGM**. It opens
 saygm.com, where you sign in or create an account, see what BitBull is asking for, and choose a

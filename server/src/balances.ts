@@ -3,6 +3,9 @@
  * holds can read it.
  *
  *  - SayGM: GET /v1/credits with the API key returns the key's spendable balance.
+ *  - AskLinus: GET /v1/key/usage with the API key returns what the key spent today and its
+ *    limits. AskLinus keeps the balance itself on the account page; if the answer carries one
+ *    it is shown, otherwise today's spend is, and the note says where the balance is.
  *  - Ditto Router: the account key (set by Connect Ditto) can read the "bitbull" endpoint's usage:
  *    what it spent in the last 30 days and, if the endpoint has a spend cap, what is left under
  *    it. Ditto has no documented "account credit balance" call, so that is not shown.
@@ -15,6 +18,7 @@
  */
 import { record } from "./activity.js";
 import { config } from "./config.js";
+import { mainProvider } from "./provider.js";
 
 export interface Balance {
   /** is there a key to ask with */
@@ -27,6 +31,10 @@ export interface Balance {
 }
 export interface Balances {
   saygm: Balance;
+  /** AskLinus: a balance when its key-usage answer carries one, and what the key spent today (UTC) */
+  asklinus: Balance & { spentToday?: number };
+  /** whose balance the header shows (provider.ts) */
+  main: "saygm" | "asklinus";
   ditto: Balance & { spent30d?: number; capRemaining?: number };
   checkedAt: number;
 }
@@ -124,6 +132,33 @@ async function saygm(): Promise<Balance> {
   }
 }
 
+/** AskLinus's /key/usage → a balance if it states one, and today's spend. Exported for tests. */
+export function readAsklinusUsage(body: unknown): { balance?: number; spentToday?: number } {
+  const not = /(token|request|count|limit|rate|hold|cap|max|per_)/i;
+  const balance = findAmount(body, /(balance|credit|available|remaining)/i, not);
+  const spent = findAmount(body, /(spend|spent|cost)/i, /(token|request|count|limit|rate|cap|max|remaining)/i);
+  return { ...(balance !== null ? { balance } : {}), ...(spent !== null ? { spentToday: spent } : {}) };
+}
+
+async function asklinus(): Promise<Balances["asklinus"]> {
+  const key = config.asklinus.apiKey;
+  if (!key) return { configured: false, ok: false, note: "No AskLinus key set" };
+  try {
+    const { status, body } = await getJson(`${config.asklinus.baseUrl}/key/usage`, key);
+    if (status === 401 || status === 403) return { configured: true, ok: false, note: "AskLinus didn't accept the key" };
+    if (status === 404) return { configured: true, ok: false, note: "AskLinus has no usage to read with this key. Your balance is on your AskLinus account page." };
+    if (status < 200 || status >= 300) return { configured: true, ok: false, note: `AskLinus said ${status}` };
+    const { balance, spentToday } = readAsklinusUsage(body);
+    if (balance === undefined && spentToday === undefined) {
+      unreadable("AskLinus", body);
+      return { configured: true, ok: false, note: "AskLinus answered, but not in a form BitBull can read yet. Your balance is on your AskLinus account page." };
+    }
+    return { configured: true, ok: true, ...(balance !== undefined ? { amount: balance } : { note: "AskLinus doesn't give a key its balance: it is on your AskLinus account page. This is what the key spent today." }), ...(spentToday !== undefined ? { spentToday } : {}) };
+  } catch {
+    return { configured: true, ok: false, note: "Couldn't reach AskLinus" };
+  }
+}
+
 async function ditto(): Promise<Balances["ditto"]> {
   const key = config.ditto.apiKey;
   if (!key || !config.router.key) return { configured: false, ok: false, note: config.ditto.apiKey ? "Ditto Router isn't connected" : "Ditto isn't connected" };
@@ -153,10 +188,10 @@ const TTL = 60_000;
 
 export async function balances(force = false): Promise<Balances> {
   // a changed key must not show the old key's balance
-  const sig = `${config.saygm.apiKey.length}:${config.saygm.apiKey.slice(-4)}:${config.ditto.apiKey.slice(-4)}:${config.router.key.slice(-4)}`;
+  const sig = `${config.saygm.apiKey.length}:${config.saygm.apiKey.slice(-4)}:${config.asklinus.apiKey.length}:${config.asklinus.apiKey.slice(-4)}:${mainProvider()}:${config.ditto.apiKey.slice(-4)}:${config.router.key.slice(-4)}`;
   if (!force && cache && cache.key === sig && Date.now() - cache.at < TTL) return cache.value;
-  const [s, d] = await Promise.all([saygm(), ditto()]);
-  const value = { saygm: s, ditto: d, checkedAt: Date.now() };
+  const [s, a, d] = await Promise.all([saygm(), asklinus(), ditto()]);
+  const value = { saygm: s, asklinus: a, main: mainProvider(), ditto: d, checkedAt: Date.now() };
   cache = { at: Date.now(), key: sig, value };
   return value;
 }

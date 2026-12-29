@@ -10,6 +10,7 @@ import { HELPER_HINT, vaultKeyFromThisPc } from './linkHelper'
 import settingsArt from './assets/settings-dog.webp'
 import { VoicePanel } from './voice/VoicePanel'
 import { RouterPanel } from './RouterPanel'
+import { ProviderSwitch } from './ProviderSwitch'
 import { DittoConnect } from './DittoConnect'
 import { TelegramConnect } from './TelegramConnect'
 import { LeadpoetConnect } from './LeadpoetConnect'
@@ -24,6 +25,7 @@ export function Settings({
   onClose,
   onLogout,
   onModelsRefreshed,
+  onProviderChanged,
   onOpenMail,
   onOpenDiscord,
   onOpenTelegramAccount,
@@ -41,6 +43,8 @@ export function Settings({
   onClose: () => void
   onLogout: () => void
   onModelsRefreshed: () => void
+  /** the main model provider was switched (ProviderSwitch.tsx) */
+  onProviderChanged?: () => void
   /** Mail has its own window (mailboxes and drafts): Integrations links to it */
   onOpenMail?: () => void
 }) {
@@ -371,7 +375,12 @@ export function Settings({
               </p>
               <VaultPanel />
               {saveMsg && <p className={`small ${saveMsg.ok ? '' : 'lv-error-text'}`}>{saveMsg.text}</p>}
+              <section className="cfg-group">
+                <h3>Model provider</h3>
+                <ProviderSwitch onChanged={() => (onProviderChanged?.(), void api.settings().then((r) => onRowSaved(r.groups, 'Main model provider changed')))} />
+              </section>
               <RouterPanel
+                mainProvider={cfg.providers?.main ?? 'saygm'}
                 smallModel={String(groups?.flatMap((g) => g.rows).find((r) => r.env === 'SMALL_MODEL')?.value ?? '')}
                 onSaved={onRowSaved}
               />
@@ -688,7 +697,8 @@ function StatusCard({ title, ok, loading, detail }: { title: string; ok?: boolea
 
 /** The outside services, in the order Status and Integrations show them. Ids match the server's setting groups. */
 const SERVICES: { id: string; name: string; blurb: string; docs: string }[] = [
-  { id: 'saygm', name: 'SayGM', blurb: 'The model gateway: one key, every model in the picker.', docs: 'https://saygm.com/r/17swtkpu' },
+  { id: 'saygm', name: 'SayGM', blurb: 'A model provider: one key, a catalogue of models, and you pick the model for each chat.', docs: 'https://saygm.com/r/17swtkpu' },
+  { id: 'asklinus', name: 'AskLinus', blurb: 'A model provider: one key and one model, and AskLinus sends each request to the model that fits it. Use it next to SayGM or instead of it.', docs: 'https://asklinus.ai/docs' },
   { id: 'ditto', name: 'Ditto', blurb: 'Memory shared by every chat and model, your connected apps as tools, and Ditto Router models.', docs: 'https://heyditto.ai' },
   { id: 'github', name: 'GitHub', blurb: 'Clone, pull, push and open PRs from the agent’s shell.', docs: 'https://github.com/settings/personal-access-tokens' },
   { id: 'telegram', name: 'Telegram', blurb: 'Message BitBull from your phone through your own private bot, and get scheduled results there. One account only: yours.', docs: 'https://core.telegram.org/bots/features#botfather' },
@@ -728,14 +738,27 @@ function serviceState(
       if (tg.status === 'error') return { loading: false, ok: false, configured: true, detail: 'Not connected' }
       if (!tg.bot) return { loading: true, ok: false, configured: true, detail: '' }
       return { loading: false, ok: !!tg.paired, configured: !!tg.paired, detail: tg.paired ? `Private to ${tg.paired.name || 'your account'} · text chat and schedule results` : 'Connected, not paired yet' }
-    case 'saygm':
+    case 'saygm': {
       if (!status) return { loading: true, ok: false, configured: true, detail: '' }
+      const unset = status.saygm.error === 'No SayGM key set'
       return {
         loading: false,
         ok: status.saygm.ok,
-        configured: true,
-        detail: status.saygm.ok ? `${status.saygm.models} chat models · ${status.saygm.ms} ms` : status.saygm.error ?? 'Not reachable',
+        configured: !unset,
+        detail: status.saygm.ok ? `${status.saygm.models} chat models · ${status.saygm.ms} ms${status.main === 'saygm' ? ' · main provider' : ''}` : unset ? (status.asklinus?.ok ? 'Not set up. AskLinus is your model provider.' : 'Not set up: connect below or paste a key') : status.saygm.error ?? 'Not reachable',
       }
+    }
+    case 'asklinus': {
+      if (!status) return { loading: true, ok: false, configured: false, detail: '' }
+      const a = status.asklinus
+      if (!a) return { loading: false, ok: false, configured: false, detail: 'This BitBull’s server is older than its page: deploy to add AskLinus' }
+      return {
+        loading: false,
+        ok: a.ok,
+        configured: a.configured,
+        detail: a.ok ? `Key accepted · in every model picker${status.main === 'asklinus' ? ' · main provider' : ''}` : a.configured ? a.error ?? 'Not reachable' : 'Not set up: add an API key below (asklinus.ai → Account → API keys)',
+      }
+    }
     case 'ditto':
       if (!status) return { loading: true, ok: false, configured: true, detail: '' }
       return { loading: false, ok: status.ditto.ok, configured: status.ditto.error !== 'DITTO_API_KEY not set', detail: status.ditto.ok ? `${status.ditto.tools} memory tools` : status.ditto.error ?? 'Not connected' }

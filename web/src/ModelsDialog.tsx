@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { api, type Model, type ModelDetail, type ModelUsage } from './api'
 import { IconSearch, IconX } from './icons'
 import { ModelDog } from './dogs'
-import { makerOf, savedVia, saveVia, ViaFilter, viaOf, type Via } from './ModelPicker'
+import { makerOf, savedVia, saveVia, VIA_LABEL, ViaFilter, viaOf, type Via } from './ModelPicker'
 
 /**
  * Everything SayGM publishes about a model, without going to SayGM: one sortable table of
@@ -145,7 +145,7 @@ export function ModelsDialog({ models, current, onPick, onClose }: { models: Mod
       <div className="modal models-modal" role="dialog" aria-label="Models">
         <header className="modal-head">
           <h2>
-            Models · {models.length - dittoCount} on SayGM{dittoCount ? ` · ${dittoCount} on Ditto Router` : ''}
+            Models{(['saygm', 'asklinus', 'ditto'] as const).map((v) => [v, models.filter((m) => viaOf(m) === v).length] as const).filter(([, n]) => n > 0).map(([v, n]) => ` · ${n} on ${VIA_LABEL[v]}`).join('')}
           </h2>
           <button className="icon-btn" onClick={onClose} aria-label="Close">
             <IconX />
@@ -155,7 +155,7 @@ export function ModelsDialog({ models, current, onPick, onClose }: { models: Mod
           <p className="models-note small">
             <b>Ditto Router:</b>{' '}
             {!router.configured
-              ? 'not connected, so only SayGM models are listed. Settings → Integrations → Ditto → Connect Ditto adds its models here (a Ditto key pasted by hand gives memory only, not the Router).'
+              ? 'not connected, so its models are not listed. Settings → Integrations → Ditto → Connect Ditto adds its models here (a Ditto key pasted by hand gives memory only, not the Router).'
               : router.error
                 ? `connected, but its model list couldn't be loaded: ${router.error}`
                 : 'connected, but its endpoint lists no models. Check the endpoint on developer.heyditto.ai, or Connect Ditto again.'}
@@ -254,7 +254,7 @@ export function ModelsDialog({ models, current, onPick, onClose }: { models: Mod
           </div>
           <aside className="models-detail">
             {!picked ? (
-              <p className="muted small">Pick a model to see everything SayGM publishes about it.</p>
+              <p className="muted small">Pick a model to see everything its provider publishes about it.</p>
             ) : (
               <>
                 <h3 className="models-detail-title">
@@ -278,9 +278,9 @@ export function ModelsDialog({ models, current, onPick, onClose }: { models: Mod
                   <dd>{picked.vision ? 'yes' : 'no'}</dd>
                   <dt>Private (TEE)</dt>
                   <dd>{picked.confidential ? 'yes' : 'no'}</dd>
-                  <dt>SayGM price</dt>
+                  <dt>{picked.gateway === 'ditto-router' ? 'Ditto Router' : picked.gateway === 'asklinus' ? 'AskLinus' : 'SayGM'} price</dt>
                   <dd>
-                    {picked.price ? `${money(picked.price.input)} in / ${money(picked.price.output)} out per M` : '—'}
+                    {picked.price ? `${money(picked.price.input)} in / ${money(picked.price.output)} out per M` : picked.gateway === 'asklinus' ? 'Priced per request by AskLinus' : '—'}
                     {picked.price?.cacheRead !== undefined ? ` · ${money(picked.price.cacheRead)} cache read` : ''}
                   </dd>
                   <dt>List price</dt>
@@ -303,14 +303,14 @@ export function ModelsDialog({ models, current, onPick, onClose }: { models: Mod
                 ) : detail.raw ? (
                   <pre className="models-raw">{JSON.stringify(detail.raw, null, 2)}</pre>
                 ) : (
-                  <p className="muted small">SayGM sent nothing beyond the fields above.</p>
+                  <p className="muted small">{picked.gateway === 'asklinus' ? 'AskLinus publishes one model id and routes each request itself, so there is no price or record to show for it.' : 'The provider sent nothing beyond the fields above.'}</p>
                 )}
               </>
             )}
           </aside>
         </div>
         <div className="modal-foot muted small">
-          Prices are SayGM's live rates in USD per million tokens; the saving compares them with the maker's list price, blended 3:1 input:output.
+          Prices are the provider's live rates in USD per million tokens (AskLinus prices each request itself and has none to list); the saving compares them with the maker's list price, blended 3:1 input:output.
         </div>
       </div>
     </div>

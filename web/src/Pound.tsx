@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { api, type HoundBench, type Model, type PoundConfig, type PoundJob, type PoundRole, type Project } from './api'
 import { ModelDog } from './dogs'
 import { IconX } from './icons'
-import { makerOf, priceLabel } from './ModelPicker'
+import { makerOf, priceLabel, viaSuffix } from './ModelPicker'
 import alphaFull from './assets/pound/alpha.webp'
 import alphaHead from './assets/pound/alpha-head.webp'
 import coderFull from './assets/pound/coder.webp'
@@ -59,7 +59,7 @@ export function ModelSelect({ models, value, onChange, none, disabled }: { model
           {list.map((m) => (
             <option key={m.id} value={m.id}>
               {m.name}
-              {m.gateway === 'ditto-router' ? ' · Ditto Router' : ''}
+              {viaSuffix(m)}
               {priceLabel(m) ? ` · ${priceLabel(m)}` : ''}
             </option>
           ))}

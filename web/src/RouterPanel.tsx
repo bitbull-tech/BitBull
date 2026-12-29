@@ -9,7 +9,10 @@ import { IconCheck, IconRefresh } from './icons'
 
 type Info = Awaited<ReturnType<typeof api.routerModels>>
 
-export function RouterPanel({ smallModel, onSaved }: { smallModel: string; onSaved: (groups: SettingGroup[], text: string) => void }) {
+export function RouterPanel({ smallModel, mainProvider = 'saygm', onSaved }: { smallModel: string; mainProvider?: 'saygm' | 'asklinus'; onSaved: (groups: SettingGroup[], text: string) => void }) {
+  // the main provider's background model: SayGM's small model, or AskLinus's one model (server/src/provider.ts)
+  const mainLabel = mainProvider === 'asklinus' ? 'AskLinus' : `SayGM · ${smallModel}`
+  const mainName = mainProvider === 'asklinus' ? 'AskLinus' : 'SayGM'
   const [info, setInfo] = useState<Info | null>(null)
   const [busy, setBusy] = useState(false)
   const [filter, setFilter] = useState('')
@@ -50,12 +53,12 @@ export function RouterPanel({ smallModel, onSaved }: { smallModel: string; onSav
     <section className="cfg-group router-panel">
       <h3>Background work</h3>
       <p className="muted small">
-        Titles, compaction and the other housekeeping the engines do on their small model. Chats pick their own model, from SayGM or Ditto
-        Router, in the model picker. Ditto Router needs a Router key under Integrations → Ditto.
+        Titles, compaction and the other housekeeping the engines do on their small model. Chats pick their own model in the model picker. This runs on
+        your main provider ({mainName}) unless you move it to Ditto Router. Ditto Router needs a Router key under Integrations → Ditto.
       </p>
       <div className="seg" role="radiogroup" aria-label="Background work runs on">
-        <button type="button" className={via === 'saygm' ? 'on' : ''} onClick={() => void save({ BACKGROUND_VIA: 'saygm' }, 'Background work runs on SayGM')}>
-          SayGM · {smallModel}
+        <button type="button" className={via === 'saygm' ? 'on' : ''} onClick={() => void save({ BACKGROUND_VIA: 'saygm' }, `Background work runs on ${mainName}`)}>
+          {mainLabel}
         </button>
         <button
           type="button"
@@ -68,7 +71,7 @@ export function RouterPanel({ smallModel, onSaved }: { smallModel: string; onSav
         </button>
       </div>
       {via === 'ditto-router' && info && !info.active && (
-        <p className="small warn-line">Ditto Router is chosen but {info.configured ? 'no model is picked below' : 'there is no Router key'}, so background work stays on SayGM.</p>
+        <p className="small warn-line">Ditto Router is chosen but {info.configured ? 'no model is picked below' : 'there is no Router key'}, so background work stays on {mainName}.</p>
       )}
       {msg && <p className="error small">{msg}</p>}
 

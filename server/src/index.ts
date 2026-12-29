@@ -61,6 +61,7 @@ import { createImported, EXPORT_PROMPT, parseExport } from "./botImport.js";
 import { ensureChief } from "./botTeam.js";
 import { dittoCommand, dittoGuarded, setDittoWrite } from "./dittoMode.js";
 import { taostatsReady } from "./taostats.js";
+import { anyProvider, ASKLINUS_PREFIX, defaultModel, mainProvider } from "./provider.js";
 import { EveryframeError, everyframeCallback, decideEveryframe, disconnectEveryframe, everyframeState, finishEveryframe, startEveryframe } from "./everyframe.js";
 import { DiscordError, addOwnerChannel, addOwnerServer, discordAvailable, discordState, dropOwnerChannels, removeDiscord, removeOwnerChannel, setDiscordToken, setWatched } from "./discord.js";
 import { DiscordMeError, cancelDiscordSignIn, discordSignInInput, discordSignInView, removeDiscordMe, startDiscordSignIn } from "./discordme.js";
@@ -154,11 +155,14 @@ app.get("/api/config", async (c) =>
   c.json({
     engines: Object.values(engines).map((e) => ({ id: e.id, label: e.label })),
     defaultEngine: config.agent.defaultEngine,
-    defaultModel: config.agent.defaultModel,
+    defaultModel: defaultModel(),
     // which branch and commit this BitBull was built from: the page says so when it isn't the live one on main
     build: { branch: buildInfo.branch, commit: buildInfo.commit, dirty: buildInfo.dirty, stack: buildInfo.stack, startedAt },
     // what a fresh install still needs: shown as "Finish setting up" on the home screen
-    setup: { saygm: !!config.saygm.apiKey, ditto: dittoEnabled() },
+    // "saygm" stays the name the page reads for "has a model provider": either key will do
+    setup: { saygm: anyProvider(), ditto: dittoEnabled() },
+    // provider.ts: which providers have a key, and which one new chats, background work and the header's balance follow
+    providers: { main: mainProvider(), saygm: !!config.saygm.apiKey, asklinus: !!config.asklinus.apiKey, asklinusModel: `${ASKLINUS_PREFIX}${config.asklinus.model}` },
     ditto: {
       enabled: dittoEnabled(),
       archive: config.ditto.archive,
@@ -396,7 +400,7 @@ app.post("/api/saygm/disconnect", async (c) => {
   return c.json(s);
 });
 
-/** What is left to spend on SayGM and Ditto Router, read with the keys BitBull already holds (balances.ts). */
+/** What is left to spend on SayGM, AskLinus and Ditto Router, read with the keys BitBull already holds (balances.ts). */
 app.get("/api/balances", async (c) => c.json(await balances(!!c.req.query("refresh"))));
 
 /** Estimated spending per day and per model (server/src/usage.ts). ?days=30&offset=<minutes east of UTC> */
@@ -824,7 +828,7 @@ app.post("/api/projects/:id/ditto-sync", async (c) => {
   if (!dittoEnabled()) return c.json({ error: "Ditto is not configured (DITTO_API_KEY)" }, 400);
   // a bot runs on OpenCode, on its own model
   const asBot = !!botFor(p.id);
-  const s = sessions.create({ title: `Ditto sync · ${p.name}`, engine: asBot ? "opencode" : (config.agent.defaultEngine as EngineId), model: (asBot && botModel(p.id)) || config.agent.defaultModel, projectId: p.id });
+  const s = sessions.create({ title: `Ditto sync · ${p.name}`, engine: asBot ? "opencode" : (config.agent.defaultEngine as EngineId), model: (asBot && botModel(p.id)) || defaultModel(), projectId: p.id });
   // "Sync to Ditto now" is the owner asking for a save, so this one conversation may save even for a bot whose Ditto is otherwise read-only (dittoMode.ts)
   if (dittoGuarded(p.id)) setDittoWrite(s.id, true);
   const { turnId } = startTurn(s, { prompt: dittoSyncPrompt(p.name), model: s.model });
@@ -1229,7 +1233,7 @@ app.post("/api/sessions", async (c) => {
     // a bot's chats are on OpenCode, where BitBull sets what each turn may do (bots.ts)
     engine: (isBot(body.projectId) ? "opencode" : (body.engine ?? config.agent.defaultEngine)) as EngineId,
     // a chat in a project with a BitBull Pound starts on the Alpha Dog's model unless one was asked for
-    model: body.model ?? botModel(body.projectId) ?? alphaModel(body.projectId) ?? config.agent.defaultModel,
+    model: body.model ?? botModel(body.projectId) ?? alphaModel(body.projectId) ?? defaultModel(),
     title: body.title,
     projectId: body.projectId && projects.get(body.projectId) ? body.projectId : null,
   });
@@ -1396,7 +1400,7 @@ app.post("/api/import/conversations", bodyLimit({ maxSize: 64 * 1024 * 1024, onE
       id,
       title: (conv.title ?? "").trim().slice(0, 200) || "Imported chat",
       engine: config.agent.defaultEngine as EngineId,
-      model: config.agent.defaultModel,
+      model: defaultModel(),
       engine_session_id: null,
       project_id: body.projectId ?? null,
       created_at: conv.createdAt,
@@ -1999,7 +2003,7 @@ app.post("/api/v1/chat", async (c) => {
     (body.sessionId && sessions.get(body.sessionId)) ||
     sessions.create({
       engine: (body.engine ?? config.agent.defaultEngine) as EngineId,
-      model: body.model ?? config.agent.defaultModel,
+      model: body.model ?? defaultModel(),
       projectId: body.projectId && projects.get(body.projectId) ? body.projectId : null,
     });
   if (activeTurnId(s.id)) return c.json({ error: "This session is already running a turn." }, 409);

@@ -734,7 +734,7 @@ export function ResourcesPanel({
         ) : (
           <p className="muted small">None: integrations are switched on per project, and chats outside a project have none.</p>
         )}
-        <p className="muted small">SayGM (models) and Ditto (memory, and Ditto Router's models when connected) are the only ones on everywhere.</p>
+        <p className="muted small">Your model providers (SayGM, AskLinus) and Ditto (memory, and Ditto Router's models when connected) are the only ones on everywhere.</p>
       </Section>}
 
       {(!bot || botShell) && <Section title="Skills" count={skills.length}>

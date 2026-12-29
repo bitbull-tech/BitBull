@@ -23,6 +23,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSy
 /** Which editable settings are secrets and belong here rather than in settings.local.json. */
 export const VAULT_KEYS = new Set([
   "SAYGM_API_KEY",
+  "ASKLINUS_API_KEY",
   "DITTO_API_KEY",
   "DITTO_ROUTER_KEY",
   "DITTO_ROUTER_REVIEW_KEY",

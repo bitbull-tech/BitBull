@@ -146,7 +146,7 @@ export function ProjectDialog({
           </label>
           <div className="field">
             <span>Integrations for this project</span>
-            <small className="muted">All off until you tick them. SayGM (models) and Ditto (memory) are the only things on everywhere.</small>
+            <small className="muted">All off until you tick them. Your model providers (SayGM, AskLinus) and Ditto (memory) are the only things on everywhere: every model you have a key for can be picked in any project.</small>
             <div className="int-list">
               {available.map((i) => (
                 <label key={i.id} className={`int-row ${i.configured ? '' : 'off'}`}>

@@ -91,6 +91,7 @@ export async function probeModel(model: string, f: Fetch = fetch): Promise<Probe
   const id = model.trim();
   if (!id || id.length > 200) return { error: "Choose a model." };
   if (routerModelId(id) !== null) return { error: "This check talks to SayGM. For a Ditto Router model, see Settings → Integrations → Ditto." };
+  if (id.startsWith("asklinus/")) return { error: "This check talks to SayGM. For AskLinus, Settings → Integrations → AskLinus says whether its key is accepted." };
   const key = config.saygm.apiKey;
   if (!key) return { error: "No SayGM key is set, so there is nothing to check with." };
   const messages = [{ role: "user", content: "Reply with OK." }];

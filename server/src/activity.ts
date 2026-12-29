@@ -43,6 +43,7 @@ function oauthTokens(raw: string): string[] {
 const secrets = () =>
   [
     config.saygm.apiKey,
+    config.asklinus.apiKey,
     config.ditto.apiKey,
     config.router.key,
     config.router.reviewKey,

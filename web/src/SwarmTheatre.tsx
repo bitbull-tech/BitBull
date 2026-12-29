@@ -1,3 +1,4 @@
+import { viaSuffix } from './ModelPicker'
 import { useEffect, useState } from 'react'
 import { api, type DebatePoint, type Model, type Swarm, type SwarmRooms } from './api'
 import { IconX } from './icons'
@@ -410,7 +411,7 @@ function SeatSelect({ models, value, onChange }: { models: Model[]; value: strin
       {models.map((m) => (
         <option key={m.id} value={m.id}>
           {m.name}
-          {m.gateway === 'ditto-router' ? ' · Ditto Router' : ''}
+          {viaSuffix(m)}
         </option>
       ))}
     </select>

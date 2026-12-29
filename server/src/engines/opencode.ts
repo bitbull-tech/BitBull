@@ -10,6 +10,7 @@ import { bitbullMcpServer } from "../mcp.js";
 import { LINKS_ROOT, linksAvailable } from "../links.js";
 import { allIntegrationMcps, integrations } from "../integrations.js";
 import { chatModels, fromRouter, routerRefusal, type ModelApi, type ModelInfo } from "../models.js";
+import { asklinusModelId, defaultModel, smallModel } from "../provider.js";
 import { isTransientFailure, type AgentEngine, type AgentEvent, type RunInput, type Usage } from "./types.js";
 import {
   cachedRouterReview,
@@ -41,6 +42,8 @@ const PROVIDERS: Record<ModelApi, Provider> = {
   google: { id: "saygm-google", npm: "@ai-sdk/google", name: "SayGM · Google", baseURL: () => `${config.saygm.anthropicBaseUrl}/v1beta`, apiKey: saygmKey },
   chat: { id: "saygm", npm: "@ai-sdk/openai-compatible", name: "SayGM", baseURL: () => config.saygm.openaiBaseUrl, apiKey: saygmKey },
 };
+/** AskLinus speaks chat.completions on its one /v1; its own model id is what OpenCode sends. */
+const ASKLINUS_PROVIDER: Provider = { id: "asklinus", npm: "@ai-sdk/openai-compatible", name: "AskLinus", baseURL: () => config.asklinus.baseUrl, apiKey: () => config.asklinus.apiKey };
 /**
  * Ditto Router serves both shapes on one /v1; its own ids are what OpenCode sends. Plan mode
  * (and so QA Hound) uses the review endpoint's key: no memory recall or recording there, so what a
@@ -95,6 +98,7 @@ function providerFor(m: Pick<ModelInfo, "api" | "gateway">, review = false): Pro
   let api: ModelApi = m.api ?? "chat";
   if (api === "anthropic" && !config.agent.opencodeClaudeNative) api = "chat";
   if (m.gateway === "ditto-router") return routerProvider(api === "anthropic" ? api : "chat", review);
+  if (m.gateway === "asklinus") return ASKLINUS_PROVIDER;
   return PROVIDERS[api];
 }
 
@@ -102,6 +106,8 @@ function providerFor(m: Pick<ModelInfo, "api" | "gateway">, review = false): Pro
 const ref = (m: ModelInfo, review = false) => {
   const routerId = routerModelId(m.id);
   // on the review endpoint, the chat endpoint's own entry becomes the review endpoint's
+  const linusId = asklinusModelId(m.id);
+  if (linusId !== null) return { providerID: ASKLINUS_PROVIDER.id, modelID: linusId };
   const modelID = routerId === null ? m.id : review ? reviewModelId({ id: routerId, endpoint: m.endpoint }) : routerId;
   return { providerID: providerFor(m, review).id, modelID };
 };
@@ -135,8 +141,9 @@ export function buildConfig(models: ModelInfo[], routerMcp: RouterMcpServer[] = 
     if (m.gateway === "ditto-router" && reviewReady()) declare(providerFor(m, true), ref(m, true).modelID, entry);
   }
   const allow = config.agent.permissionMode === "bypassPermissions";
-  const def = models.find((m) => m.id === config.agent.defaultModel) ?? models.find((m) => m.api === "anthropic") ?? models[0];
-  const small = bgModel ?? models.find((m) => m.id === config.agent.smallModel) ?? models.find((m) => /haiku|mini|flash/i.test(m.id)) ?? def;
+  // provider.ts: the main provider's default and background models (AskLinus's one model when it is the main one)
+  const def = models.find((m) => m.id === defaultModel()) ?? models.find((m) => m.api === "anthropic") ?? models[0];
+  const small = bgModel ?? models.find((m) => m.id === smallModel()) ?? models.find((m) => /haiku|mini|flash/i.test(m.id)) ?? def;
   const provider: Record<string, unknown> = {};
   for (const p of providers.values()) {
     provider[p.id] = { npm: p.npm, name: p.name, options: { baseURL: p.baseURL(), apiKey: p.apiKey(), ...(p.headers ? { headers: p.headers } : {}) }, models: byProvider[p.id] };
@@ -248,7 +255,7 @@ function freePort(preferred: number): Promise<number> {
  * by design (the agent gets them on purpose). CATHEDRAL_API_KEY does not: BitBull makes every
  * Cathedral call itself (cathedral.ts). Brief window: env is restored right after spawn.
  */
-const ENGINE_ENV_BLOCKLIST = /^(APP_TOKEN|SAYGM_API_KEY|DITTO_API_KEY|DITTO_ROUTER_KEY|DITTO_ROUTER_REVIEW_KEY|ATLAS_API_KEY|TELEGRAM_BOT_TOKEN|TELEGRAM_ACCOUNT|DISCORD_BOT_TOKEN|DISCORD_SESSION|EVERYFRAME_OAUTH|LEADPOET_OAUTH|SAYGM_OAUTH|CATHEDRAL_.*|HIPPIUS_.*)$/;
+const ENGINE_ENV_BLOCKLIST = /^(APP_TOKEN|SAYGM_API_KEY|ASKLINUS_API_KEY|DITTO_API_KEY|DITTO_ROUTER_KEY|DITTO_ROUTER_REVIEW_KEY|ATLAS_API_KEY|TELEGRAM_BOT_TOKEN|TELEGRAM_ACCOUNT|DISCORD_BOT_TOKEN|DISCORD_SESSION|EVERYFRAME_OAUTH|LEADPOET_OAUTH|SAYGM_OAUTH|CATHEDRAL_.*|HIPPIUS_.*)$/;
 
 async function withScrubbedEnv<T>(fn: () => Promise<T>): Promise<T> {
   const saved: Record<string, string | undefined> = {};
@@ -391,7 +398,23 @@ export function gatewayHint(message: string, model: string, gateway?: ModelInfo[
   const router = gateway === "ditto-router";
   const routerCode = router ? Object.keys(ROUTER_ERRORS).find((c) => message.includes(c)) : undefined;
   const code = (routerCode && ROUTER_ERRORS[routerCode]) ?? message.match(/"code"\s*:\s*"?(\d{3})"?/)?.[1] ?? message.match(/\b(40[1-4]|429)\b/)?.[1];
-  const name = router ? "Ditto Router" : "SayGM";
+  const name = router ? "Ditto Router" : gateway === "asklinus" ? "AskLinus" : "SayGM";
+  if (gateway === "asklinus") {
+    switch (code) {
+      case "402":
+        return "AskLinus refused the request: not enough credits (402). Top up on your AskLinus account page (asklinus.ai/account), or switch model.";
+      case "401":
+        return "AskLinus rejected the API key (401). Check the key in Settings → Integrations → AskLinus.";
+      case "403":
+        return "AskLinus says this key isn't allowed to do that (403).";
+      case "404":
+        return `AskLinus doesn't know the model ${model} (404). Reload the model list in Settings and pick another.`;
+      case "429":
+        return "AskLinus is rate-limiting this key (429): too many requests at once or today's spend limit. Wait a moment and try again; the limits are on your AskLinus account page.";
+      default:
+        return null;
+    }
+  }
   switch (code) {
     case "402":
       return router

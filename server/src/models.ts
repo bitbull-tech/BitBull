@@ -1,6 +1,8 @@
 import { cachedRouterModels, cachedRouterReview, priceFor, ROUTER_PREFIX, routerModelId, routerModels, routerPrices, type RouterModel } from "./router.js";
 import { redact } from "./activity.js";
 import { config } from "./config.js";
+import { asklinusModelRef, asklinusModels, type AsklinusModel } from "./asklinus.js";
+import { asklinusModelId, mainProvider } from "./provider.js";
 
 export interface ModelInfo {
   id: string;
@@ -9,8 +11,8 @@ export interface ModelInfo {
   family: "anthropic" | "openai" | "google" | "open" | "other";
   /** Native API the gateway serves this model on (SayGM: from its api_shapes). */
   api: ModelApi;
-  /** The gateway that serves it: SayGM unless it is a Ditto Router model (id `ditto-router/…`). */
-  gateway?: "ditto-router";
+  /** The gateway that serves it: SayGM unless it is a Ditto Router model (id `ditto-router/…`) or an AskLinus one (id `asklinus/…`). */
+  gateway?: "ditto-router" | "asklinus";
   /** Ditto Router: the endpoint itself (or an alias) rather than a catalog model */
   endpoint?: boolean;
   contextLength?: number;
@@ -96,6 +98,8 @@ export function familyOf(id: string): ModelInfo["family"] {
 /** Live model list from SayGM's OpenAI-compatible /models endpoint. */
 export async function listModels(force = false): Promise<ModelInfo[]> {
   if (!force && cache && Date.now() - cache.at < TTL) return cache.models;
+  // no SayGM key (an AskLinus-only install): nothing to list, and nothing to ask
+  if (!config.saygm.apiKey) return [];
   try {
     const res = await fetch(`${config.saygm.openaiBaseUrl}/models`, {
       headers: { Authorization: `Bearer ${config.saygm.apiKey}` },
@@ -152,14 +156,23 @@ export function fromRouter(m: RouterModel, prices = new Map<string, NonNullable<
   };
 }
 
-/** Every chat model: SayGM's, then the Router endpoint's when a Router key is set. */
+/**
+ * An AskLinus model as a chat model. It speaks chat.completions; AskLinus picks the model behind
+ * it per request, so there is no per-token price to show and no family to group it under.
+ */
+export function fromAsklinus(m: AsklinusModel): ModelInfo {
+  return { id: asklinusModelRef(m.id), name: m.name, family: "other", api: "chat", gateway: "asklinus", endpoint: true, provider: "asklinus", contextLength: m.contextLength, tools: true };
+}
+
+/** Every chat model: SayGM's, AskLinus's when it has a key, then the Router endpoint's when a Router key is set. The main provider's come first. */
 let routerError: string | null = null;
 let routerCount = 0;
 /** Whether Ditto Router's models are on offer, and if not, why: for the Models view, which otherwise just shows none. */
 export const routerState = () => ({ configured: !!config.router.key, count: config.router.key ? routerCount : 0, error: config.router.key ? routerError : null });
 
 export async function chatModels(force = false): Promise<ModelInfo[]> {
-  const saygm = await listModels(force);
+  const [gm, linus] = await Promise.all([listModels(force), asklinusModels(force).then((l) => l.map(fromAsklinus))]);
+  const saygm = mainProvider() === "asklinus" ? [...linus, ...gm] : [...gm, ...linus];
   if (!config.router.key) return saygm;
   const [router, prices] = await Promise.all([
     routerModels(force).then(
@@ -187,12 +200,13 @@ export const findModel = async (id: string) => (await chatModels()).find((m) => 
  * the engines first), so what a reviewer reads in a possibly hostile repo never reaches memory.
  */
 export function routerRefusal(id: string, known: ModelInfo | undefined, plan?: boolean): string | null {
+  if (asklinusModelId(id) !== null) return known ? null : `${id} isn't available: ${config.asklinus.apiKey ? "AskLinus doesn't list it. Reload the model list or pick another model." : "no AskLinus key is set (Settings → Integrations → AskLinus)."}`;
   if (routerModelId(id) === null) return null;
   if (!known) return `${id} isn't on your Ditto Router endpoint${config.router.key ? "" : " (no Router key is set)"}. Reload the model list or pick another model.`;
   if (!plan) return null;
   const review = cachedRouterReview();
   if (!config.router.reviewKey || !review)
-    return "Plan mode and QA Hound on a Ditto Router model run on the review endpoint, so what they read stays out of your memory, and there is no working review key. Connect Ditto in Settings → Integrations → Ditto (or set DITTO_ROUTER_REVIEW_KEY), or pick a SayGM model.";
+    return "Plan mode and QA Hound on a Ditto Router model run on the review endpoint, so what they read stays out of your memory, and there is no working review key. Connect Ditto in Settings → Integrations → Ditto (or set DITTO_ROUTER_REVIEW_KEY), or pick a SayGM or AskLinus model.";
   if (!review.safe)
     return `The review endpoint (${review.slug}) has memory or tools switched on, or uses the chat endpoint's key, so plan mode and QA Hound won't run on it. Turn its memory and tools off on developer.heyditto.ai, or Connect Ditto again.`;
   return null;

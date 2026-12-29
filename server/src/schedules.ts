@@ -15,6 +15,7 @@ import { botModel, isBot } from "./bots.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { config, type EngineId } from "./config.js";
+import { defaultModel } from "./provider.js";
 import { db, projects, sessions, turns } from "./db.js";
 import { record } from "./activity.js";
 import { notifyOwner, replyText } from "./telegram.js";
@@ -246,7 +247,7 @@ function check(input: ScheduleInput) {
     // a bot's runs are on OpenCode, whatever was asked (bots.ts)
     engine: (isBot(projectId) ? "opencode" : (v.engine ?? config.agent.defaultEngine)) as EngineId,
     // a bot's schedule runs on that bot's model unless one was picked for the schedule
-    model: v.model ?? botModel(projectId) ?? config.agent.defaultModel,
+    model: v.model ?? botModel(projectId) ?? defaultModel(),
     spec: v.spec,
     enabled: v.enabled ?? true,
     telegram: v.telegram ?? false,

@@ -55,14 +55,17 @@ export function modelUsageMap(refresh = false) {
 }
 const speedLabel = (u?: ModelUsage) => (u?.firstTokenSeconds !== undefined ? `${u.firstTokenSeconds < 10 ? u.firstTokenSeconds.toFixed(1) : Math.round(u.firstTokenSeconds)} s` : null)
 
-/** Where a model is served from: SayGM, or your Ditto Router endpoint. */
-export type Via = 'all' | 'saygm' | 'ditto'
-export const viaOf = (m: Model): Exclude<Via, 'all'> => (m.gateway === 'ditto-router' ? 'ditto' : 'saygm')
+/** Where a model is served from: SayGM, AskLinus, or your Ditto Router endpoint. */
+export type Via = 'all' | 'saygm' | 'asklinus' | 'ditto'
+export const viaOf = (m: Model): Exclude<Via, 'all'> => (m.gateway === 'ditto-router' ? 'ditto' : m.gateway === 'asklinus' ? 'asklinus' : 'saygm')
+export const VIA_LABEL: Record<Exclude<Via, 'all'>, string> = { saygm: 'SayGM', asklinus: 'AskLinus', ditto: 'Ditto Router' }
+/** " · Ditto Router" / " · AskLinus" after a model's name where the provider isn't otherwise shown; nothing for SayGM. */
+export const viaSuffix = (m: Pick<Model, 'gateway'>) => (m.gateway === 'ditto-router' ? ' · Ditto Router' : m.gateway === 'asklinus' ? ' · AskLinus' : '')
 const VIA_KEY = 'bitbull-mp-via'
 export const savedVia = (): Via => {
   try {
     const v = localStorage.getItem(VIA_KEY)
-    return v === 'saygm' || v === 'ditto' ? v : 'all'
+    return v === 'saygm' || v === 'ditto' || v === 'asklinus' ? v : 'all'
   } catch {
     return 'all'
   }
@@ -76,16 +79,12 @@ export const saveVia = (v: Via) => {
   }
 }
 
-/** All / SayGM / Ditto Router, with counts. Shown only when both serve models. */
+/** All / SayGM / AskLinus / Ditto Router, with counts. Shown only when more than one serves models. */
 export function ViaFilter({ models, value, onChange }: { models: Model[]; value: Via; onChange: (v: Via) => void }) {
-  const ditto = models.filter((m) => viaOf(m) === 'ditto').length
-  const saygm = models.length - ditto
-  if (!ditto || !saygm) return null
-  const opts: [Via, string, number][] = [
-    ['all', 'All', models.length],
-    ['saygm', 'SayGM', saygm],
-    ['ditto', 'Ditto Router', ditto],
-  ]
+  const count = (v: Exclude<Via, 'all'>) => models.filter((m) => viaOf(m) === v).length
+  const served = (['saygm', 'asklinus', 'ditto'] as const).map((v): [Via, string, number] => [v, VIA_LABEL[v], count(v)]).filter(([, , n]) => n > 0)
+  if (served.length < 2) return null
+  const opts: [Via, string, number][] = [['all', 'All', models.length], ...served]
   return (
     <div className="seg mini via-filter" role="group" aria-label="Filter by where the model is served from">
       {opts.map(([k, label, n]) => (
@@ -170,7 +169,7 @@ export function ModelPicker({
       .filter((m) => via === 'all' || viaOf(m) === via)
       .filter((m) => !activeMakers.length || activeMakers.includes(makerOf(m)))
       .filter((m) => {
-        const hay = `${m.id} ${m.name} ${m.provider ?? ''} ${makerOf(m)} ${FAMILY_LABEL[m.family]} ${viaOf(m) === 'ditto' ? 'ditto router' : 'saygm'}`.toLowerCase()
+        const hay = `${m.id} ${m.name} ${m.provider ?? ''} ${makerOf(m)} ${FAMILY_LABEL[m.family]} ${VIA_LABEL[viaOf(m)].toLowerCase()}`.toLowerCase()
         return terms.every((t) => hay.includes(t))
       })
       .sort((a, b) =>
@@ -325,6 +324,11 @@ export function ModelPicker({
                       <div className="mp-sub">
                         <code>{m.id}</code>
                         <span className="tag">{API_LABEL[m.api]}</span>
+                        {m.gateway === 'asklinus' && (
+                          <span className="tag via-ditto" title="Runs on AskLinus, which sends each request to the model that fits it. Priced per request by AskLinus, so there is no per-token rate to show.">
+                            AskLinus · auto-routing
+                          </span>
+                        )}
                         {m.gateway === 'ditto-router' && (
                           <span className="tag via-ditto" title="Runs through your Ditto Router endpoint">
                             Ditto Router
@@ -382,7 +386,9 @@ export function ModelPicker({
           </div>
           <div className="mp-foot">
             <span>
-              Prices are live in / out rates from SayGM{models.some((m) => viaOf(m) === 'ditto') ? ' and Ditto Router' : ''} · −% is the saving against list price · ⚡ is from your own replies
+              {models.some((m) => viaOf(m) === 'saygm') || models.some((m) => viaOf(m) === 'ditto')
+                ? `Prices are live in / out rates from ${[models.some((m) => viaOf(m) === 'saygm') && 'SayGM', models.some((m) => viaOf(m) === 'ditto') && 'Ditto Router'].filter(Boolean).join(' and ')}`
+                : 'AskLinus prices each request itself, so there are no per-token rates to show'} · −% is the saving against list price · ⚡ is from your own replies
               {!models.some((m) => viaOf(m) === 'ditto') && ' · Connect Ditto in Settings to add Ditto Router models'}
             </span>
             <button

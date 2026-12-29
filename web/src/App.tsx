@@ -131,6 +131,7 @@ export default function App() {
   return (
     <Shell
       cfg={cfg}
+      onConfig={setCfg}
       onUnauthorized={() => setAuthed(false)}
       onLogout={() => {
         clearToken()
@@ -227,7 +228,7 @@ function useSidebarWidth() {
   return { width: w, start }
 }
 
-function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthorized: () => void; onLogout: () => void }) {
+function Shell({ cfg, onConfig, onUnauthorized, onLogout }: { cfg: AppConfig; onConfig: (c: AppConfig) => void; onUnauthorized: () => void; onLogout: () => void }) {
   const [theme, setTheme] = useTheme()
   const side = useSidebarWidth()
   // The vault (keys saved in Settings) is locked whenever BitBull restarts. On the PC that holds
@@ -285,6 +286,8 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
   const [browsingModels, setBrowsingModels] = useState(false)
   const [theatre, setTheatre] = useState(false)
   const [activeId, setActiveId] = useState<string | null>(null)
+  const activeIdRef = useRef(activeId)
+  activeIdRef.current = activeId
   // Project a new (draft) chat will be created in
   const [draftProjectId, setDraftProjectId] = useState<string | null>(null)
   const [expanded, setExpanded] = useState<Record<string, boolean>>(() => {
@@ -492,6 +495,17 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
     if (r) setModels(r.models)
   }, [guard])
 
+  // The main provider changed (ProviderSwitch.tsx): the default model, the model list's order and the status line follow it
+  const providerChanged = useCallback(async () => {
+    const [c] = await Promise.all([guard(api.config()), loadModels(), guard(api.status()).then((s) => s && setStatus(s))])
+    if (c) {
+      onConfig(c)
+      // a draft chat that hasn't started moves to the new provider's default; an open chat keeps its model
+      if (!activeIdRef.current) setModel(c.defaultModel)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guard, loadModels])
+
   useEffect(() => {
     void refreshSessions()
     void refreshProjects()
@@ -499,7 +513,7 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
     void guard(api.status()).then((s) => s && setStatus(s))
   }, [guard, refreshSessions, refreshProjects, loadModels])
 
-  // If the remembered model disappeared from SayGM, fall back to the server default
+  // If the remembered model is no longer offered, fall back to the server default
   useEffect(() => {
     if (models.length && !models.some((m) => m.id === model)) {
       setModel(models.some((m) => m.id === cfg.defaultModel) ? cfg.defaultModel : models[0].id)
@@ -1083,7 +1097,8 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
         </nav>
         <footer className="side-foot">
           <button className="status-line" onClick={() => setSettingsOpen(true)} title="Connection status">
-            <span className={`dot ${status ? (status.saygm.ok ? 'ok' : 'bad') : 'run'}`} /> SayGM
+            {/* the main model provider (provider.ts): SayGM, or AskLinus when it was chosen or is the only one with a key */}
+            <span className={`dot ${status ? ((cfg.providers?.main === 'asklinus' ? status.asklinus?.ok : status.saygm.ok) ? 'ok' : 'bad') : 'run'}`} /> {cfg.providers?.main === 'asklinus' ? 'AskLinus' : 'SayGM'}
             <span className={`dot ${status ? (status.ditto.ok ? 'ok' : 'bad') : 'run'}`} /> Ditto
           </button>
           {unseen > 0 && (
@@ -1171,7 +1186,7 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
             setHelpOpen(true)
           }}
         />
-        <FirstRun cfg={cfg} onSaygmReady={() => void loadModels()} />
+        <FirstRun cfg={cfg} onSaygmReady={() => void providerChanged()} />
         <header className="topbar">
           <button className="icon-btn menu" onClick={() => setNavOpen(true)} aria-label="Open chats">
             <IconMenu />
@@ -1206,7 +1221,7 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
           </button>
           <button
             className="btn files-btn"
-            title="Every model SayGM serves: price, context, capabilities and the gateway's own record"
+            title="Every model your providers serve: price, context, capabilities and the gateway's own record"
             onClick={() => setBrowsingModels(true)}
           >
             <IconChip size={14} /> Models
@@ -1340,7 +1355,7 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
           }}
         />
       )}
-      {usageOpen && <UsageDialog models={models} onClose={() => setUsageOpen(false)} />}
+      {usageOpen && <UsageDialog models={models} onClose={() => setUsageOpen(false)} onProviderChanged={() => void providerChanged()} />}
       {helpOpen && (
         <HelpDialog
           onClose={() => setHelpOpen(false)}
@@ -1365,6 +1380,7 @@ function Shell({ cfg, onUnauthorized, onLogout }: { cfg: AppConfig; onUnauthoriz
           }}
           onLogout={onLogout}
           onModelsRefreshed={() => void loadModels()}
+          onProviderChanged={() => void providerChanged()}
           onOpenMail={() => (setSettingsOpen(false), setMailOpen(true))}
           onOpenDiscord={() => (setSettingsOpen(false), setDiscordOpen(true))}
           onOpenTelegramAccount={() => (setSettingsOpen(false), setTgOpen(true))}

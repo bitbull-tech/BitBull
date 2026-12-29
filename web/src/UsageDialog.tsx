@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, type Balances, type Model, type UsageReport } from './api'
+import { PROVIDER_NAME, ProviderSwitch } from './ProviderSwitch'
 import { IconX } from './icons'
 
 /**
@@ -97,7 +98,8 @@ function DailyChart({ report, names }: { report: UsageReport; names: Map<string,
   )
 }
 
-export function UsageDialog({ models, onClose }: { models: Model[]; onClose: () => void }) {
+export function UsageDialog({ models, onClose, onProviderChanged }: { models: Model[]; onClose: () => void; onProviderChanged?: () => void }) {
+  const [tick, setTick] = useState(0)
   const [days, setDays] = useState<(typeof RANGES)[number]>(30)
   const [report, setReport] = useState<UsageReport | null>(null)
   const [err, setErr] = useState<string | null>(null)
@@ -136,18 +138,14 @@ export function UsageDialog({ models, onClose }: { models: Model[]; onClose: () 
                 </button>
               ))}
             </div>
-            <button className="link small" onClick={() => void api.balances(true).then(setBal, () => {})} title="Check the balances again now">
+            <button className="link small" onClick={() => void api.balances(true).then((b) => (setBal(b), setTick((t) => t + 1)), () => {})} title="Check the balances again now">
               Refresh balances
             </button>
           </div>
-          {bal && (bal.saygm.configured || bal.ditto.configured) && (
+          {/* the main provider and its balance: flipping the switch changes both (ProviderSwitch.tsx) */}
+          <ProviderSwitch key={tick} onChanged={() => (void api.balances().then(setBal, () => {}), onProviderChanged?.())} />
+          {bal && bal.ditto.configured && (
             <div className="usage-balances">
-              {bal.saygm.configured && (
-                <div title={bal.saygm.ok ? 'Read from SayGM with your API key just now' : bal.saygm.note}>
-                  <span className="muted small">SayGM balance</span>
-                  {bal.saygm.ok && bal.saygm.amount !== undefined ? <strong>{usd(bal.saygm.amount)}</strong> : <span className="muted small">{bal.saygm.note ?? 'Not available'}</span>}
-                </div>
-              )}
               {bal.ditto.configured && (
                 <div title={bal.ditto.ok ? "Read from Ditto for BitBull's Router endpoint just now" : bal.ditto.note}>
                   <span className="muted small">Ditto Router{bal.ditto.capRemaining !== undefined ? ', left under its cap' : ', spent in 30 days'}</span>
@@ -223,8 +221,9 @@ export function UsageDialog({ models, onClose }: { models: Model[]; onClose: () 
                 <p className="muted">No replies in this period.</p>
               )}
               <p className="muted small">
-                Estimates from SayGM's live prices when each reply was made{report.unpriced ? `; ${report.unpriced} replies had no price and count as $0` : ''}.
-                Your SayGM usage page is the bill.
+                Estimates from the provider's live per-token prices when each reply was made{report.unpriced ? `; ${report.unpriced} replies had no price and count as $0` : ''}.
+                {models.some((m) => m.gateway === 'asklinus') ? ' AskLinus prices each request itself and publishes no per-token rate, so its replies are in the count but not in the dollars.' : ''} Your{' '}
+                {bal ? PROVIDER_NAME[bal.main] : 'provider'} account page is the bill.
               </p>
             </>
           )}

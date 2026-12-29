@@ -1,3 +1,4 @@
+import { viaSuffix } from './ModelPicker'
 import { isValidElement, useEffect, useRef, useState, type ReactNode } from 'react'
 import { POUND_ROLES, PoundStrip } from './Pound'
 import { HoundFindings, houndProject, parseHoundBlock } from './HoundFindings'
@@ -513,11 +514,19 @@ export function Chat({
                 <div className="hero-copy">
                   <p className="hero-greet">{greeting()}.</p>
                   <h1>What are we working on?</h1>
-                  <p>Any SayGM model, one conversation. Memory lives in Ditto, so context follows you from model to model.</p>
+                  <p>
+                    {cfg.providers?.main === 'asklinus'
+                      ? 'AskLinus picks the right model for each request, in one conversation.'
+                      : cfg.providers?.asklinus
+                        ? 'Any SayGM model, or AskLinus to pick for you, in one conversation.'
+                        : 'Any SayGM model, one conversation.'}{' '}
+                    Memory lives in Ditto, so context follows you from model to model.
+                  </p>
                 </div>
               </div>
             )}
-            {onPickModel && <ModelAdvisor current={model} onUse={onPickModel} />}
+            {/* the advisor chooses from SayGM's catalogue and prices: nothing to advise on when AskLinus alone picks the model */}
+            {onPickModel && cfg.providers?.saygm !== false && <ModelAdvisor current={model} onUse={onPickModel} />}
             <div className="suggest-label">Try a starting point</div>
             <div className="suggest">
               {project && onOpenPound && (
@@ -1005,12 +1014,12 @@ function MessageView({
                   .map((x) => (
                     <option key={x.id} value={x.id}>
                       {x.name || x.id}
-                      {x.gateway === 'ditto-router' ? ' · Ditto Router' : ''}
+                      {viaSuffix(x)}
                     </option>
                   ))}
               </select>
             )}
-            {m.model && !m.model.startsWith('ditto-router/') && (
+            {m.model && !m.model.startsWith('ditto-router/') && !m.model.startsWith('asklinus/') && (
               <button
                 className="link small"
                 disabled={probing}

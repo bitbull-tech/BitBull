@@ -1,5 +1,7 @@
 import { existsSync } from "node:fs";
 import { VAULT_ONLY } from "./config.js";
+import { defaultModel, mainProvider, smallModel } from "./provider.js";
+import { asklinusModels, asklinusReady, asklinusState } from "./asklinus.js";
 import { config, effectiveCathedralCap, githubTokenKind, paths, readFileOverrides, reloadConfig, settingSource, shellAllowed, writeOverrides, EDITABLE } from "./config.js";
 import { record } from "./activity.js";
 import { resetDitto } from "./ditto.js";
@@ -110,10 +112,13 @@ export function describeSettings() {
       title: "BitBull",
       rows: [
         row("DEFAULT_ENGINE", "Default engine", config.agent.defaultEngine, { hint: "opencode = any model natively; claude = Claude Agent SDK" }),
-        row("DEFAULT_MODEL", "Default model", config.agent.defaultModel),
-        row("SMALL_MODEL", "Small / background model", config.agent.smallModel, { hint: "Used for titles and cheap background work (on SayGM)" }),
+        row("MODEL_PROVIDER", "Main model provider", mainProvider(), {
+          hint: "saygm = you pick each chat's model from SayGM's catalogue. asklinus = new chats start on AskLinus, which picks the model for each request itself. Decides the default model, where background work runs and which balance the header shows. Both stay in every model picker. Needs that provider's key under Integrations.",
+        }),
+        row("DEFAULT_MODEL", "Default model", config.agent.defaultModel, { hint: mainProvider() === "asklinus" ? `Used when SayGM is the main provider. AskLinus is, so new chats start on ${defaultModel()}.` : "The model a new chat starts on." }),
+        row("SMALL_MODEL", "Small / background model", config.agent.smallModel, { hint: mainProvider() === "asklinus" ? `Used when SayGM is the main provider. AskLinus is, so titles and background work run on ${smallModel()}.` : "Used for titles and cheap background work (on SayGM)" }),
         row("BACKGROUND_VIA", "Background work runs on", config.router.background, {
-          hint: "saygm = the small model above. ditto-router = the Ditto Router model chosen below (needs a Router key under Integrations → Ditto). Chats run on whichever model you pick for them.",
+          hint: "saygm = the main provider's background model (the small model above, or AskLinus when that is the main provider). ditto-router = the Ditto Router model chosen below (needs a Router key under Integrations → Ditto). Chats run on whichever model you pick for them.",
         }),
         row("DITTO_ROUTER_MODEL", "Ditto Router background model", config.router.model, { hint: "Pick from the Router's model list below." }),
         row("ADVISOR_MODEL", "Advisor model", config.agent.advisorModel, { hint: "Answers \"Which model for this?\" on the home screen, from the live catalogue and your usage. A cheap model is enough; defaults to the small model." }),
@@ -144,6 +149,15 @@ export function describeSettings() {
         row("SAYGM_OPENAI_BASE_URL", "OpenAI-compatible base URL", config.saygm.openaiBaseUrl),
         row("SAYGM_ANTHROPIC_BASE_URL", "Anthropic / Google base URL", config.saygm.anthropicBaseUrl),
         row("SAYGM_ANTHROPIC_AUTH", "Anthropic auth header", config.saygm.anthropicAuth),
+      ],
+    },
+    {
+      id: "asklinus",
+      title: "AskLinus",
+      rows: [
+        row("ASKLINUS_API_KEY", "API key", config.asklinus.apiKey, { secret: true, hint: "From asklinus.ai → Account → API keys (starts jmk_). Adds AskLinus to every model picker; make it the main provider under Configuration." }),
+        row("ASKLINUS_BASE_URL", "OpenAI-compatible base URL", config.asklinus.baseUrl),
+        row("ASKLINUS_MODEL", "Model id", config.asklinus.model, { hint: "AskLinus's routing model: it sends each request to the model that fits it." }),
       ],
     },
     {
@@ -269,17 +283,29 @@ function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
 export async function status() {
   const t0 = Date.now();
   let saygm: { ok: boolean; models?: number; ms?: number; error?: string };
-  try {
-    const models = await withTimeout(listModels(true), 15000, "SayGM model list");
-    saygm = { ok: models.length > 1, models: models.length, ms: Date.now() - t0 };
-  } catch (e) {
-    saygm = { ok: false, error: e instanceof Error ? e.message : String(e) };
+  if (!config.saygm.apiKey) saygm = { ok: false, error: "No SayGM key set" };
+  else
+    try {
+      const models = await withTimeout(listModels(true), 15000, "SayGM model list");
+      saygm = { ok: models.length > 1, models: models.length, ms: Date.now() - t0 };
+    } catch (e) {
+      saygm = { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  // AskLinus: its model list answers only to a key it accepts
+  let asklinus: { ok: boolean; configured: boolean; models?: number; error?: string };
+  if (!asklinusReady()) asklinus = { ok: false, configured: false, error: "No AskLinus key set" };
+  else {
+    const list = await withTimeout(asklinusModels(true), 15000, "AskLinus model list").catch(() => []);
+    const st = asklinusState();
+    asklinus = st.error ? { ok: false, configured: true, error: st.error } : { ok: list.length > 0, configured: true, models: list.length };
   }
   const d = await withTimeout(probeDitto(), 15000, "Ditto").catch(
     (e: Error) => ({ enabled: true, ok: false, error: e.message }) as Awaited<ReturnType<typeof probeDitto>>,
   );
   return {
     saygm,
+    asklinus,
+    main: mainProvider(),
     ditto: d.enabled ? { ok: !!d.ok, tools: "tools" in d ? d.tools?.length : 0, error: "error" in d ? d.error : undefined } : { ok: false, error: "DITTO_API_KEY not set" },
     skills: listSkills().map((s) => ({ name: s.name, description: s.description })),
     subagents: listSubagents().map((a) => ({ name: a.name, description: a.description, access: a.access, model: a.model })),
