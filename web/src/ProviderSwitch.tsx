@@ -26,6 +26,15 @@ export function ProviderSwitch({ onChanged, compact }: { onChanged?: () => void;
   const main = prov.main
   const choose = async (p: ProviderId) => {
     if (p === main || busy) return
+    // no key BitBull can read: say why and what to do, rather than a button that does nothing
+    if (!prov[p]) {
+      setErr(
+        prov.locked?.includes(p)
+          ? `BitBull can't read a ${PROVIDER_NAME[p]} key right now: your stored keys are locked, as they are after every restart. Press Unlock in the bar at the top of BitBull (or Settings → Configuration → Vault), then switch. If you never added a ${PROVIDER_NAME[p]} key, add one under Settings → Integrations → ${PROVIDER_NAME[p]}.`
+          : `BitBull has no ${PROVIDER_NAME[p]} key yet. Add one under Settings → Integrations → ${PROVIDER_NAME[p]}, then switch here.`,
+      )
+      return
+    }
     setBusy(true)
     setErr(null)
     try {
@@ -51,12 +60,14 @@ export function ProviderSwitch({ onChanged, compact }: { onChanged?: () => void;
               type="button"
               role="radio"
               aria-checked={main === p}
-              className={main === p ? 'on' : ''}
-              disabled={busy || !prov[p]}
+              className={`${main === p ? 'on' : ''} ${prov[p] ? '' : 'nokey'}`}
+              aria-disabled={!prov[p]}
+              disabled={busy}
               title={prov[p] ? (p === 'asklinus' ? 'AskLinus picks the model for each request itself' : 'You pick each chat’s model from SayGM’s catalogue') : `Add a ${PROVIDER_NAME[p]} key under Settings → Integrations first`}
               onClick={() => void choose(p)}
             >
               {PROVIDER_NAME[p]}
+              {!prov[p] && <span className="provider-nokey"> · {prov.locked?.includes(p) ? 'locked' : 'no key'}</span>}
             </button>
           ))}
         </div>
@@ -85,7 +96,11 @@ export function ProviderSwitch({ onChanged, compact }: { onChanged?: () => void;
           {prov.saygm && prov.asklinus ? 'Both stay in every model picker.' : `Add a ${PROVIDER_NAME[main === 'saygm' ? 'asklinus' : 'saygm']} key under Settings → Integrations to switch.`}
         </small>
       )}
-      {err && <p className="error small">{err}</p>}
+      {err && (
+        <p className="error small" role="alert">
+          {err}
+        </p>
+      )}
     </div>
   )
 }

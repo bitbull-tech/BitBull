@@ -162,7 +162,11 @@ app.get("/api/config", async (c) =>
     // "saygm" stays the name the page reads for "has a model provider": either key will do
     setup: { saygm: anyProvider(), ditto: dittoEnabled() },
     // provider.ts: which providers have a key, and which one new chats, background work and the header's balance follow
-    providers: { main: mainProvider(), saygm: !!config.saygm.apiKey, asklinus: !!config.asklinus.apiKey, asklinusModel: `${ASKLINUS_PREFIX}${config.asklinus.model}` },
+    providers: { main: mainProvider(), saygm: !!config.saygm.apiKey, asklinus: !!config.asklinus.apiKey, asklinusModel: `${ASKLINUS_PREFIX}${config.asklinus.model}`,
+      // Stored keys are locked (they lock on every restart), so a provider with no key may only be waiting
+      // for Unlock: a locked vault doesn't say what it holds. The switch says so instead of just refusing.
+      locked: vaultExists() && !vaultUnlocked() ? [...(config.saygm.apiKey ? [] : ["saygm"]), ...(config.asklinus.apiKey ? [] : ["asklinus"])] : [],
+    },
     ditto: {
       enabled: dittoEnabled(),
       archive: config.ditto.archive,
