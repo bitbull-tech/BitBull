@@ -501,10 +501,19 @@ function Shell({ cfg, onConfig, onUnauthorized, onLogout }: { cfg: AppConfig; on
     if (c) {
       onConfig(c)
       // a draft chat that hasn't started moves to the new provider's default; an open chat keeps its model
-      if (!activeIdRef.current) setModel(c.defaultModel)
+      if (!activeIdRef.current && c.providers?.main !== cfg.providers?.main) setModel(c.defaultModel)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [guard, loadModels])
+  }, [guard, loadModels, cfg.providers?.main])
+
+  // Stored keys were just unlocked, or a setting was saved: what the page loaded before that is stale.
+  // The page loads while the keys are still locked (they lock on every restart) and unlocks a moment later,
+  // so without this a provider whose key is in the vault (AskLinus, Ditto Router) stays missing until a reload.
+  useEffect(() => {
+    const again = () => void providerChanged()
+    window.addEventListener('bitbull:settings-changed', again)
+    return () => window.removeEventListener('bitbull:settings-changed', again)
+  }, [providerChanged])
 
   useEffect(() => {
     void refreshSessions()
@@ -521,6 +530,13 @@ function Shell({ cfg, onConfig, onUnauthorized, onLogout }: { cfg: AppConfig; on
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [models])
 
+  // The status line names the provider in use: AskLinus when this chat's model is an AskLinus one, SayGM when
+  // it is a SayGM one, and the main provider otherwise (a Ditto Router model, or no model yet).
+  const shownProvider: 'saygm' | 'asklinus' = model.startsWith('asklinus/')
+    ? 'asklinus'
+    : model && !model.startsWith('ditto-router/') && cfg.providers?.saygm !== false && models.some((m) => m.id === model)
+      ? 'saygm'
+      : (cfg.providers?.main ?? 'saygm')
   const active = sessions.find((s) => s.id === activeId) ?? null
   const currentProjectId = active ? active.project_id : draftProjectId
   const currentProject = projects.find((p) => p.id === currentProjectId) ?? null
@@ -1097,8 +1113,8 @@ function Shell({ cfg, onConfig, onUnauthorized, onLogout }: { cfg: AppConfig; on
         </nav>
         <footer className="side-foot">
           <button className="status-line" onClick={() => setSettingsOpen(true)} title="Connection status">
-            {/* the main model provider (provider.ts): SayGM, or AskLinus when it was chosen or is the only one with a key */}
-            <span className={`dot ${status ? ((cfg.providers?.main === 'asklinus' ? status.asklinus?.ok : status.saygm.ok) ? 'ok' : 'bad') : 'run'}`} /> {cfg.providers?.main === 'asklinus' ? 'AskLinus' : 'SayGM'}
+            {/* the provider in use: the one serving this chat's model, else the main one (provider.ts) */}
+            <span className={`dot ${status ? ((shownProvider === 'asklinus' ? status.asklinus?.ok : status.saygm.ok) ? 'ok' : 'bad') : 'run'}`} /> {shownProvider === 'asklinus' ? 'AskLinus' : 'SayGM'}
             <span className={`dot ${status ? (status.ditto.ok ? 'ok' : 'bad') : 'run'}`} /> Ditto
           </button>
           {unseen > 0 && (
